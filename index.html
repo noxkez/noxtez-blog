@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <title>Noxtez</title>
 <meta name="description" content="Stories, ideas and notes from Rux.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#ECEDF0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#E9EBEF" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0B0F19" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Newsreader:opsz,wght@6..72,400..600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#ECEDF0;--sf:#F8F8FA;--ink:#15161A;--mu:#666A75;--ln:#D8DADF;--ac:#2B3BFF;--ac2:#E3E5FA;--ok:#12805C;--bad:#C93B3B;--r:14px;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root{--bg:#E9EBEF;--sf:#F5F6F8;--ink:#171A21;--mu:#5E6573;--ln:#D3D7DE;--ac:#4F46E5;--ac2:#E4E4FA;--ok:#12805C;--bad:#C93B3B;--r:14px;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0B0F19;--sf:#161E31;--ink:#F8FAFC;--mu:#94A3B8;--ln:#26324D;--ac:#6366F1;--ac2:#1E2347;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#0B0F19;--sf:#161E31;--ink:#F8FAFC;--mu:#94A3B8;--ln:#26324D;--ac:#6366F1;--ac2:#1E2347;color-scheme:dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
@@ -107,7 +107,7 @@ th{color:var(--mu);font-weight:500;font-size:.82rem}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 label{font-size:.85rem;color:var(--mu);font-weight:500}
 .top .wrap.sr{height:auto;display:block;padding-bottom:12px}
-.car{position:relative;border-radius:24px;overflow:hidden;margin:6px 0 18px;background:var(--sf);touch-action:pan-y}
+.car{position:relative;border-radius:24px;overflow:hidden;margin:22px 0 18px;background:var(--sf);touch-action:pan-y}
 .trk{display:flex;transition:transform .5s ease}
 .sl{min-width:100%;position:relative;aspect-ratio:21/8;display:flex;align-items:flex-end;background-size:cover;background-position:center;cursor:pointer}
 .sl::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,#000e,#0000 78%)}
@@ -159,7 +159,12 @@ nav{margin-right:-12px}
 @media(hover:none){.cb{display:none}}
 @media(max-width:600px){.lbl{display:none}}
 @media(min-width:761px){.sl .tx{padding-left:64px}}
-nav button svg{display:block}
+nav button{display:inline-flex;align-items:center;gap:6px}
+nav button svg{display:block;flex:none}
+[data-act=dlogo]{width:40px;height:40px;padding:0!important;justify-content:center}
+.btn.back{background:#E5484D;border-color:#E5484D;color:#fff}
+.btn.back:hover{background:#CE3B40;border-color:#CE3B40}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 </head>
 <body>
