@@ -304,9 +304,12 @@ async function installApp(){
   const instructions=appleMobile?'Open the Share menu and choose Add to Home Screen.':/Android/.test(navigator.userAgent)?'Open your browser’s ⋮ menu and choose Install app or Add to Home screen.':'Use the install icon in your browser’s address bar or choose Install Noxtez from its menu. In Safari on Mac, use File → Add to Dock.';
   modal(`<h2>Install Noxtez</h2><p>${instructions}</p><button type="button" class="btn" data-act="close">Done</button>`);
 }
-function head(s){return`<header class="top"><div class="wrap"><button class="logo" data-act="nav" data-v="home">${S.set.logo?`<img class="site-brand" src="${esc(S.set.logo)}" alt="${esc(S.set.title)}">`:wm(S.set.title)}</button><nav><button data-act="install" ${canOfferInstall()?'':'hidden'} aria-label="Install app" title="Install app">${IC.dl}</button><button data-act="nav" data-v="deals"${routePath()==='/deals'?' aria-current="page"':''}>Deals</button><button data-act="nav" data-v="about"${routePath()==='/about'?' aria-current="page"':''}>About</button><button data-act="theme" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button></nav></div>${s?`<div class="wrap sr"><input id="q" type="search" placeholder="Search posts" aria-label="Search posts" value="${esc(H.q)}"></div>`:''}</header>`}
+function head(s){return`<header class="top${s?' has-search':''}"><div class="wrap${s?' head-row':''}"><button class="logo" data-act="nav" data-v="home">${S.set.logo?`<img class="site-brand" src="${esc(S.set.logo)}" alt="${esc(S.set.title)}">`:wm(S.set.title)}</button>${s?`<div class="sr"><input id="q" type="search" placeholder="Search posts" aria-label="Search posts" value="${esc(H.q)}"></div>`:''}<nav><button data-act="install" ${canOfferInstall()?'':'hidden'} aria-label="Install app" title="Install app">${IC.dl}</button><button data-act="nav" data-v="deals"${routePath()==='/deals'?' aria-current="page"':''}>Deals</button><button data-act="nav" data-v="about"${routePath()==='/about'?' aria-current="page"':''}>About</button><button data-act="theme" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button>${s?'':profileButton(false)}</nav>${s?profileButton(true):''}</div></header>`}
 const foot=()=>`<footer><div class="wrap"><span data-act="secret">©</span> ${new Date().getFullYear()} ${esc(S.set.title)} · Written by ${esc(S.set.author)} · <button type="button" class="logo" style="font-size:inherit;font-weight:400;color:inherit" data-act="nav" data-v="privacy">Privacy</button>${footLinks()}${canPostAlerts()?` · <button type="button" class="footer-alerts" data-act="postalerts">${postAlertsEnabled()?'Turn off post alerts':'Get post alerts'}</button>`:''}</div></footer>`;
-function card(p,lazyCover=false){return`<article class="card" data-go="${p.slug}">${lazyCover===true&&p.img?`<img class="cover reading-cover" src="${esc(p.img)}" alt="" loading="lazy" decoding="async">`:`<div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div>`}<div class="meta" style="margin-top:12px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span></div><h3><a class="tl" href="${BASE}/post/${p.slug}/">${esc(p.title)}</a></h3><p>${esc(p.excerpt)}</p></article>`}
+const BREAKING_TAG='noxtez:breaking';
+const isBreaking=post=>post.tags?.includes(BREAKING_TAG);
+const breakingBadge=post=>isBreaking(post)?'<span class="breaking-badge">Breaking news</span>':'';
+function card(p,lazyCover=false){return`<article class="card" data-go="${p.slug}">${lazyCover===true&&p.img?`<img class="cover reading-cover" src="${esc(p.img)}" alt="" loading="lazy" decoding="async">`:`<div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div>`}<div class="meta" style="margin-top:12px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span></div>${breakingBadge(p)}<h3><a class="tl" href="${BASE}/post/${p.slug}/">${esc(p.title)}</a></h3><p>${esc(String(p.excerpt||'').slice(0,600))}</p></article>`}
 const allowedAdPlacement=(type,slot)=>slot==='article'?type==='google':slot==='carousel'?type!=='google':true;
 function eligibleAds(slot){
   return S.ads.filter(ad=>ad.slot===slot&&ad.on&&allowedAdPlacement(ad.type,slot)&&(ad.type==='google'
@@ -354,7 +357,7 @@ function slides(){const v=vis().slice(0,8).map(p=>({t:'p',p}));S.ads.filter(a=>a
 function slide(i){const t=$('#trk');if(!t)return;CS.i=(i+CS.n)%CS.n;t.style.transform=`translateX(-${CS.i*100}%)`;document.querySelectorAll('.dots button').forEach((d,k)=>d.setAttribute('aria-current',String(k===CS.i)));document.querySelectorAll('.sl').forEach((el,k)=>{const v=el.querySelector('video');if(v){if(k===CS.i){try{v.currentTime=0}catch(e){}v.muted=!CS.sound;const p=v.play();if(p&&p.catch)p.catch(()=>{if(CS.sound){CS.sound=false;v.muted=true;v.play().catch(()=>{});muteUI()}})}else v.pause()}});const mt=document.querySelector('.mt');if(mt)mt.style.display=document.querySelectorAll('.sl')[CS.i]?.querySelector('video')?'grid':'none';slideAd()}
 function play(){clearInterval(CS.t);if(CS.n<2||matchMedia('(prefers-reduced-motion:reduce)').matches)return;CS.t=setInterval(()=>{if(!$('#trk'))return clearInterval(CS.t);if(!document.hidden&&!$('#car').matches(':focus-within'))slide(CS.i+1)},4000)}
 function car(){const c=$('#car'),L=slides();if(!c)return;if(!L.length){c.innerHTML='<div class="empty"><h3>No posts yet</h3><p>Published posts appear here.</p></div>';return}
-c.innerHTML=`<div class="car" role="region" aria-roledescription="carousel" aria-label="Latest posts"><div class="trk" id="trk">${L.map(s=>s.t==='p'?`<div class="sl" data-go="${s.p.slug}" style="background:${cov(s.p)}"><div class="tx"><div class="meta" style="color:#fffc">${s.p.cat?`<span>${esc(s.p.cat)}</span>`:''}<span>${rt(s.p)} min read</span></div><h2>${esc(s.p.title)}</h2><p>${esc(s.p.excerpt)}</p></div></div>`:`<div class="sl" data-ad="${s.a.id}" style="background:${s.a.img?`url(${s.a.img}) center/cover`:cov({cover:s.a.cover||0})}">${s.a.video?`<video src="${esc(s.a.video)}" muted playsinline preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>`:''}<div class="tx">${(s.a.label==null?'Advertisement':s.a.label)?`<span class="adtag">${esc(s.a.label==null?'Advertisement':s.a.label)}</span>`:''}<h2>${esc(s.a.title)}</h2><p>${esc(s.a.text)}</p></div></div>`).join('')}</div><button type="button" class="mt" data-act="mute" aria-label="Turn sound on" title="Sound">${IC.mute}</button><div class="dots">${L.map((_,i)=>`<button type="button" data-act="cd" data-v="${i}" aria-label="Show slide ${i+1}"></button>`).join('')}</div></div>`;
+c.innerHTML=`<div class="car" role="region" aria-roledescription="carousel" aria-label="Latest posts"><div class="trk" id="trk">${L.map(s=>s.t==='p'?`<div class="sl" data-go="${s.p.slug}" style="background:${cov(s.p)}"><div class="tx"><div class="meta" style="color:#fffc">${s.p.cat?`<span>${esc(s.p.cat)}</span>`:''}<span>${rt(s.p)} min read</span></div>${breakingBadge(s.p)}<h2>${esc(s.p.title)}</h2><p>${esc(String(s.p.excerpt||'').slice(0,360))}</p></div></div>`:`<div class="sl" data-ad="${s.a.id}" style="background:${s.a.img?`url(${s.a.img}) center/cover`:cov({cover:s.a.cover||0})}">${s.a.video?`<video src="${esc(s.a.video)}" muted playsinline preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>`:''}<div class="tx">${(s.a.label==null?'Advertisement':s.a.label)?`<span class="adtag">${esc(s.a.label==null?'Advertisement':s.a.label)}</span>`:''}<h2>${esc(s.a.title)}</h2><p>${esc(s.a.text)}</p></div></div>`).join('')}</div><button type="button" class="mt" data-act="mute" aria-label="Turn sound on" title="Sound">${IC.mute}</button><div class="dots">${L.map((_,i)=>`<button type="button" data-act="cd" data-v="${i}" aria-label="Show slide ${i+1}"></button>`).join('')}</div></div>`;
 CS.i=0;CS.n=L.length;slide(0);play();const el=c.firstChild;let x0=null;el.onmouseenter=()=>clearInterval(CS.t);el.onmouseleave=play;
 el.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;clearInterval(CS.t)},{passive:true});el.addEventListener('touchend',e=>{if(x0!==null){const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>40)slide(CS.i+(dx<0?1:-1));x0=null}play()})}
 function home(){app.innerHTML=head(true)+`<main class="wrap"><h1 class="vh">${esc(S.set.title)}${S.set.tagline?' — '+esc(S.set.tagline):''}</h1><div id="car"></div>${dealStrip()}<div class="bar" id="chips"></div><div id="list"></div>${adHtml('bottom')}</main>`+foot();car();chips();list()}
@@ -416,7 +419,7 @@ if(!ADMIN)try{const s=JSON.parse(sessionStorage.getItem('v')||'[]');if(!s.includ
 const liked=lk('fieldnotes:liked').includes(p.id),sv=lk('fieldnotes:saved').includes(p.id);
 seo(p.title+' — '+S.set.title,(p.meta||p.excerpt||'').slice(0,160),p.img);ld({'@context':'https://schema.org','@type':'BlogPosting',headline:p.title,description:(p.meta||p.excerpt||'').slice(0,160),image:p.img?[p.img]:undefined,datePublished:new Date(p.date).toISOString(),author:{'@type':'Person',name:S.set.author},publisher:{'@type':'Organization',name:S.set.title,logo:S.set.logo?{'@type':'ImageObject',url:S.set.logo}:undefined},mainEntityOfPage:location.origin+location.pathname.replace(/\/?$/,'/'),keywords:(p.tags||[]).join(', ')});
 const articleAd=articleAds(p);
-app.innerHTML=`<div id="prog"></div>`+head()+`<main class="wrap"><div class="article-layout"><article class="art reading"><button class="btn back sm" data-act="nav" data-v="home">← All posts</button><div class="meta" style="margin-top:14px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span><span>${p.views} views</span></div><h1>${esc(p.title)}</h1><div class="meta">By ${esc(S.set.author)}</div><div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div><div class="prose">${md(p.body)}</div><div style="margin-top:24px">${p.tags.map(t=>`<span class="tag" data-act="tag" data-v="${esc(t)}">#${esc(t)}</span>`).join('')}</div>
+app.innerHTML=`<div id="prog"></div>`+head()+`<main class="wrap"><div class="article-layout"><article class="art reading"><button class="btn back sm" data-act="nav" data-v="home">← All posts</button><div class="meta" style="margin-top:14px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span><span>${p.views} views</span></div>${breakingBadge(p)}<h1>${esc(p.title)}</h1><div class="meta">By ${esc(S.set.author)}</div><div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div><div class="prose">${md(p.body)}</div><div style="margin-top:24px">${p.tags.filter(t=>t!==BREAKING_TAG).map(t=>`<span class="tag" data-act="tag" data-v="${esc(t)}">#${esc(t)}</span>`).join('')}</div>
 <div class="acts"><button type="button" class="btn ${liked?'pri':''}" data-act="like" data-id="${p.id}" aria-label="Like">${IC.heart}<span>${p.likes}</span></button>${ib('save','',p.id,'Save for later','mark',sv?'pri':'')}${ib('copy','','','Copy link','link')}${navigator.share?ib('sh','native',p.id,'Share','share'):''}${ib('sh','wa',p.id,'Share on WhatsApp','wa','wa')}${ib('sh','tg',p.id,'Share on Telegram','tg','tg')}${ib('sh','fb',p.id,'Share on Facebook','fb','fb')}${ib('sh','x',p.id,'Share on X','x')}${ib('sh','li',p.id,'Share on LinkedIn','li','li')}</div>
 <section id="comments" class="discussion" aria-labelledby="comments-title">${commentSection(p)}</section>
 </article>${articleAd? `<aside class="article-rail" aria-label="Advertisements">${articleAd}</aside>`:''}</div>${keepReading(p.id)}${adHtml('bottom')}</main>`+foot();scrollTo(0,0);pv({post_id:p.id});readStart(p.id);initG();startKeepReading();loadComments(p.id).then(()=>{
@@ -550,7 +553,7 @@ return`<div class="row" style="justify-content:space-between"><h2>${d.id?'Edit p
 ${A.prev?`<div class="panel prose">${md(d.body)||'Nothing to preview yet.'}</div>`:`<div><label>Content (Markdown)</label><div class="tb">${tb.map(([l,v])=>`<button class="btn sm" data-act="mdb" data-v="${esc(v)}">${l}</button>`).join('')}<label class="btn sm editor-upload">Insert image<input type="file" accept="image/*" data-bodyimg hidden></label><button class="btn sm" type="button" data-act="addlink">Add link</button></div><textarea id="body" data-f="body" rows="16">${esc(d.body)}</textarea></div>`}
 <label>Tags (comma separated)<input data-f="tags" value="${esc(d.tags)}"></label><label>SEO description<input data-f="meta" maxlength="160" value="${esc(d.meta)}"></label>
 <div><label>Cover image <span class="meta">(optional)</span></label><div class="sw"><label class="btn sm editor-upload">${d.img?'Replace image':'Upload image'}<input type="file" accept="image/*" data-up hidden></label>${d.img?`<img class="editor-cover-preview" src="${esc(d.img)}" alt="Current cover image"><button type="button" class="btn sm" data-act="cvx">Remove image</button>`:''}</div></div>
-<label class="row"><input type="checkbox" style="width:auto" data-f="featured" ${d.featured?'checked':''}> Feature on home page</label></div>`}
+<label class="row"><input type="checkbox" style="width:auto" data-f="featured" ${d.featured?'checked':''}> Feature on home page</label><label class="row"><input type="checkbox" style="width:auto" data-f="breaking" ${d.breaking?'checked':''}> Breaking news <small class="meta">Use for urgent, time-sensitive posts.</small></label></div>`}
 function coms(){const L=[...S.comments].sort((a,b)=>b.date-a.date);return`<h2>Comments</h2><div class="panel">${L.map(c=>`<div class="cm"><b>${esc(c.name)}</b> on ${esc(S.posts.find(p=>p.id===c.post)?.title||'deleted post')} · <span class="st ${c.ok?'published':''}">${c.ok?'approved':'pending'}</span><div>${esc(c.text)}</div><div class="row" style="margin-top:8px">${c.ok?'':`<button class="btn sm" data-act="ap" data-id="${c.id}">Approve</button>`}<button class="btn sm bad" data-act="dc" data-id="${c.id}">Delete</button></div></div>`).join('')||'<p class="empty">No comments yet.</p>'}</div>`}
 function cats(){return`<h2>Categories</h2><form class="row" data-form="cat"><input name="c" required placeholder="New category" style="max-width:260px"><button class="btn pri">Add</button></form><div class="panel" style="margin-top:14px">${S.cats.map((c,i)=>`<div class="row cm" style="justify-content:space-between"><span><b>${esc(c)}</b> <span class="meta" style="display:inline">${S.posts.filter(p=>p.cat===c).length} posts</span></span><span class="row"><button class="btn sm" data-act="rc" data-v="${i}">Rename</button><button class="btn sm bad" data-act="dcat" data-v="${i}">Delete</button></span></div>`).join('')}</div>`}
 function ads(){const sl=[['carousel','Carousel slide'],['feed','Between posts'],['article','Article sidebar (AdSense only)'],['bottom','Page bottom (home, posts and About)']];return`<div class="row" style="justify-content:space-between"><h2>Ads</h2><span class="row"><button class="btn" data-act="adadd">Add ad</button><button class="btn pri" data-act="adadd" data-v="article">Add sidebar AdSense ad</button></span></div><p class="meta">Use responsive Google display units in the Article sidebar. Short posts allow one unit and longer posts allow up to three. The sidebar sits beside the article on desktop and below it on narrower screens. Carousel slides are for direct ads.</p>${S.ads.map(a=>`<div class="panel fm" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><label class="row"><input type="checkbox" style="width:auto" data-af="on" data-id="${a.id}" ${a.on?'checked':''}> Show this ad</label><button class="btn sm bad" data-act="addel" data-id="${a.id}">Delete</button></div><label>Placement<select data-af="slot" data-id="${a.id}" style="width:100%">${sl.filter(([key])=>allowedAdPlacement(a.type,key)||a.slot===key).map(([k,l])=>`<option value="${k}" ${a.slot===k?'selected':''}${allowedAdPlacement(a.type,k)?'':' disabled'}>${l}${allowedAdPlacement(a.type,k)?'':' — unavailable for this ad type'}</option>`).join('')}</select></label>${allowedAdPlacement(a.type,a.slot)?'':'<p class="meta" role="status">This ad is hidden from visitors. Choose a placement supported by its type to display it.</p>'}<label>Type<select data-af="type" data-id="${a.id}" style="width:100%"><option value="own" ${a.type!=='google'?'selected':''}>Own sponsor ad</option><option value="google" ${a.type==='google'?'selected':''}>Google AdSense unit</option></select></label>${a.type==='google'?`<label>AdSense ad unit ID (numbers only)<input data-af="unit" data-id="${a.id}" value="${esc(a.unit||'')}" placeholder="1234567890"></label><p class="meta">Add your publisher ID in Settings and use an approved AdSense site.</p>`:''}<div class="fm" style="margin:0;display:${a.type==='google'?'none':'grid'}"><label>Headline<input data-af="title" data-id="${a.id}" value="${esc(a.title)}"></label><label>Text<input data-af="text" data-id="${a.id}" value="${esc(a.text)}"></label><label>Link<input data-af="link" data-id="${a.id}" value="${esc(a.link)}" placeholder="https://"></label><div class="row"><label class="btn sm" style="cursor:pointer">${a.img?'Replace image':'Upload banner image'}<input type="file" accept="image/*" data-aup="${a.id}" hidden></label>${a.img?`<button class="btn sm" data-act="adrm" data-id="${a.id}">Remove image</button>`:''}</div>${a.slot==='carousel'?`<div class="row"><label class="btn sm" style="cursor:pointer">${a.video?'Replace video':'Upload video'}<input type="file" accept="video/mp4,video/webm" data-vup="${a.id}" hidden></label>${a.video?`<button class="btn sm" data-act="vrm" data-id="${a.id}">Remove video</button>`:''}<small class="meta">MP4 or WebM, up to 50 MB. Short clips load fastest.</small></div><label>Slide label (leave empty for none)<input data-af="label" data-id="${a.id}" value="${esc(a.label==null?'Advertisement':a.label)}"></label>`:''}</div></div>`).join('')||'<p class="empty">No ads yet. Add one.</p>'}`}
@@ -634,14 +637,18 @@ if(k==='editorlink'){
   if(preview)insertLinkPreview(url,label);
   else editBody('['+(label||url.hostname).replace(/[\[\]\r\n]/g,' ')+']('+url.href+')');
 }
+if(k==='reader-profile'){saveReaderProfile(f);return}
 if(k==='cm'){
-  const b=f.querySelector('[type=submit]'),id=f.dataset.id,row={post_id:id,name:commentName()||v('n'),body:v('t')};
-  if(!row.name||!row.body)return;
+  if(v('contact_field')||commentSubmitting)return;
+  const b=f.querySelector('[type=submit]'),id=f.dataset.id,row={post_id:id,name:commentName(),body:v('t')};
+  if(!row.name){showProfile();return}
+  if(!row.body||row.body.length>800)return;
+  if(recentComment())return toast('Wait a moment before posting another comment');
   if(f.dataset.parent)row.parent_id=f.dataset.parent;
-  b.disabled=true;
+  b.disabled=true;commentSubmitting=true;
   Promise.resolve(sb.from('comments').insert(row)).then(async({error})=>{
     if(error)throw error;
-    rememberCommentName(row.name);
+    try{localStorage.setItem('noxtez:last-comment',String(Date.now()))}catch(e){}
     toast('Comment submitted');
     if(!f.isConnected)return;
     const section=f.closest('#comments');
@@ -654,19 +661,19 @@ if(k==='cm'){
       }
       H.open=parent?.id||row.parent_id;
     }else{f.reset();f.querySelector('.compose-fields').hidden=true}
-    section.querySelectorAll('input[name=n]').forEach(input=>input.remove());
     const reply=f.closest('.reply-editor');
     if(reply)reply.replaceChildren();
     await loadComments(id);
     const p=S.posts.find(x=>x.id===id);
     if(section.isConnected&&p)renderThreads(section,p);
-  }).catch(()=>toast('Could not post your comment')).finally(()=>b.disabled=false);
+  }).catch(()=>toast('Could not post your comment')).finally(()=>{b.disabled=false;commentSubmitting=false});
 }
 if(k==='cat'){const c=v('c');if(S.cats.includes(c))return toast('That category already exists');S.cats.push(c);save();adm()}});
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){e.preventDefault();go('/post/'+g.dataset.go);return}
 const ad=e.target.closest('[data-ad]');if(ad){const a=S.ads.find(x=>x.id===ad.dataset.ad);track('ad_click',{ref_id:ad.dataset.ad,slot:ad.dataset.slot||'carousel'});flush();if(a&&/^https?:\/\//.test(a.link))window.open(a.link,'_blank','noopener');return}
 const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,v=el.dataset.v,id=el.dataset.id,P=()=>S.posts.find(p=>p.id===id);
 const X={
+profile(){showProfile()},
 postretry(){route()},
 commentcancel(){const form=el.closest('form');const reply=form.closest('.reply-editor');if(reply){reply.replaceChildren();return}form.reset();form.querySelector('.compose-fields').hidden=true;form.querySelector('textarea').blur()},
 async nav(){
@@ -747,7 +754,7 @@ async copy(){await copySiteLink(location.href,'Link copied')},
 sh(){const p=P(),u=encodeURIComponent(location.href),t=encodeURIComponent(p.title),L={wa:'https://wa.me/?text='+t+'%20'+u,tg:'https://t.me/share/url?url='+u+'&text='+t,fb:'https://www.facebook.com/sharer/sharer.php?u='+u,x:'https://twitter.com/intent/tweet?text='+t+'&url='+u,li:'https://www.linkedin.com/sharing/share-offsite/?url='+u};if(v==='native'){navigator.share({title:p.title,url:location.href}).catch(()=>{})}else window.open(L[v],'_blank','noopener')},
 close(){$('#modal')?.remove()},yes(){$('#modal')?.remove();ASK&&ASK()},
 tab(){A.tab=v;if(v!=='edit'){A.d=null;A.prev=false}adm()},new(){A.d=blank();A.prev=false;A.tab='edit';adm()},
-ed(){const p=P();A.d={...p,tags:p.tags.join(', '),date:dl(p.date),meta:p.meta||'',slugEdited:true};A.prev=false;A.tab='edit';adm()},
+ed(){const p=P();A.d={...p,tags:p.tags.filter(t=>t!==BREAKING_TAG).join(', '),breaking:isBreaking(p),date:dl(p.date),meta:p.meta||'',slugEdited:true};A.prev=false;A.tab='edit';adm()},
 vw(){A.preview=true;go('/post/'+P().slug)},
 ft(){const p=P();p.featured=!p.featured;if(p.featured)S.posts.forEach(x=>{if(x!==p)x.featured=false});save();adm();toast(p.featured?'Featured':'Unfeatured')},
 pub(){const p=P();p.status=p.status==='published'?'draft':'published';save();adm();toast(p.status==='published'?'Published':'Unpublished')},
@@ -758,7 +765,7 @@ addlink(){const t=$('#body');if(!t)return;const selection=t.value.slice(t.select
 mdb(){const t=$('#body'),[a,b]=v.split('|'),s=t.selectionStart,e2=t.selectionEnd,sel=t.value.slice(s,e2);t.setRangeText(a+sel+b,s,e2,'end');A.d.body=t.value;t.focus()},
 sv(){const d=A.d,t=(d.title||'').trim();if(!t)return toast('Add a title first');const slug=slugify(d.slug||t);if(S.posts.some(p=>p.slug===slug&&p.id!==d.id))return toast('That URL slug is already used');
 let date=new Date(d.date).getTime()||Date.now(),st=v;if(v==='published'&&date>Date.now()+6e4)st='scheduled';
-const o={title:t,slug,excerpt:(d.excerpt||'').trim()||d.body.replace(/\[\[(?:link|deal):[^\]]+\]\]|!\[[^\]]*\]\([^\s)]+\)/g,'').trim().slice(0,140),body:d.body,cat:d.cat,tags:String(d.tags).split(',').map(x=>x.trim()).filter(Boolean),status:st,date,featured:d.featured,cover:d.cover,img:d.img,meta:d.meta};
+const o={title:t,slug,excerpt:(d.excerpt||'').trim()||d.body.replace(/\[\[(?:link|deal):[^\]]+\]\]|!\[[^\]]*\]\([^\s)]+\)/g,'').trim().slice(0,140),body:d.body,cat:d.cat,tags:[...new Set(String(d.tags).split(',').map(x=>x.trim()).filter(x=>x&&x!==BREAKING_TAG).concat(d.breaking?[BREAKING_TAG]:[]))],status:st,date,featured:d.featured,cover:d.cover,img:d.img,meta:d.meta};
 if(d.id)Object.assign(S.posts.find(p=>p.id===d.id),o);else S.posts.push({...o,id:uid(),views:0,likes:0});
 if(o.featured)S.posts.forEach(p=>{if(p.slug!==slug)p.featured=false});save();A.d=null;A.tab='posts';adm();toast(st==='scheduled'?'Scheduled':st==='published'?'Published':'Draft saved')},
 ap(){S.comments.find(c=>c.id===id).ok=true;save();adm()},dc(){ask('Delete this comment?',()=>{S.comments=S.comments.filter(c=>c.id!==id);save();adm()})},
@@ -828,22 +835,81 @@ return`<div class="row" style="justify-content:space-between"><h2>Deals (affilia
 
 /* ===== replies, video slides, auto product image ===== */
 const avc=n=>PAL[[...String(n)].reduce((t,c)=>t+c.charCodeAt(0),0)%6][0];
-let savedCommentName='';
-function commentName(){
-  if(!savedCommentName)try{savedCommentName=(localStorage.getItem('noxtez:comment-name')||'').trim().slice(0,40)}catch(e){}
-  return savedCommentName;
+const PROFILE_KEY='noxtez:profile:v1',NAME_INTERVAL=7*24*60*60*1000;
+const safeAvatar=value=>typeof value==='string'&&value.length<40000&&/^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(value)?value:'';
+function readProfile(){
+  try{
+    const value=JSON.parse(localStorage.getItem(PROFILE_KEY)||'null');
+    if(value&&typeof value.name==='string'){
+      return {name:value.name.trim().slice(0,40),changed:Number(value.changed)||0,avatar:safeAvatar(value.avatar)};
+    }
+    return {name:(localStorage.getItem('noxtez:comment-name')||'').trim().slice(0,40),changed:0,avatar:''};
+  }catch(e){return {name:'',changed:0,avatar:''}}
 }
-function rememberCommentName(name){
-  savedCommentName=name;
-  try{localStorage.setItem('noxtez:comment-name',name)}catch(e){}
+const commentName=()=>readProfile().name;
+function profileAvatar(value){
+  return value.avatar?'<img class="profile-avatar" src="'+value.avatar+'" alt="">':'<span class="profile-avatar" aria-hidden="true">'+esc(Array.from(value.name||'?')[0].toUpperCase())+'</span>';
+}
+function profileButton(full){
+  const value=readProfile();
+  return '<button type="button" class="profile-button'+(full?' profile-summary':'')+'" data-act="profile" aria-label="Profile">'+profileAvatar(value)+(full?'<span>'+esc(value.name||'Set up profile')+'</span>':'')+'</button>';
+}
+async function makeProfileAvatar(file){
+  if(!/^image\/(?:png|jpeg|webp|gif|avif)$/.test(file.type)||file.size>8*1024*1024)throw Error('Choose a supported image under 8 MB');
+  const bitmap=await createImageBitmap(file);
+  try{
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=96;
+    const side=Math.min(bitmap.width,bitmap.height);
+    canvas.getContext('2d').drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,96,96);
+    const value=safeAvatar(canvas.toDataURL('image/webp',.78))||safeAvatar(canvas.toDataURL('image/jpeg',.75));
+    if(!value)throw Error('Could not resize the avatar');
+    return value;
+  }finally{bitmap.close()}
+}
+function showProfile(){
+  if($('#modal'))return;
+  const value=readProfile(),unlock=value.changed+NAME_INTERVAL,locked=Boolean(value.name&&Date.now()<unlock);
+  modal('<h2>Profile</h2><form class="fm" data-form="reader-profile">'+
+    '<span data-profile-preview>'+profileAvatar(value)+'</span>'+
+    '<label>Username<input name="username" required minlength="2" maxlength="40" autocomplete="nickname" value="'+esc(value.name)+'"'+(locked?' readonly':'')+'></label>'+
+    '<p class="meta">'+(locked?'Username can be changed on '+esc(new Date(unlock).toLocaleDateString())+'.':'You can change your username once every seven days.')+'</p>'+
+    '<label>Avatar<input name="avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif"></label>'+
+    (value.avatar?'<label class="row"><input name="remove" type="checkbox"> Remove avatar</label>':'')+
+    '<p class="meta" data-profile-status>Your profile is saved in this browser.</p><div class="row"><button type="submit" class="btn pri">Save profile</button><button class="btn" type="button" data-act="close">Cancel</button></div></form>');
+  $('#modal input[name=username]')?.focus();
+}
+async function saveReaderProfile(form){
+  const name=form.elements.username.value.trim(),value=readProfile(),changed=name!==value.name;
+  const status=form.querySelector('[data-profile-status]'),submit=form.querySelector('[type=submit]');
+  if(!/^[\p{L}\p{N}][\p{L}\p{N} _.-]{1,39}$/u.test(name)){status.textContent='Use 2–40 letters, numbers, spaces, dots, hyphens or underscores.';return}
+  if(value.name&&changed&&Date.now()<value.changed+NAME_INTERVAL){status.textContent='You can change your username once every seven days.';return}
+  submit.disabled=true;
+  try{
+    const file=form.elements.avatar.files[0];
+    const avatar=file?await makeProfileAvatar(file):form.elements.remove?.checked?'':value.avatar;
+    if(!form.isConnected)return;
+    const current=readProfile();
+    if(name!==current.name&&current.name&&Date.now()<current.changed+NAME_INTERVAL)throw Error('Your username was updated in another tab. Try again in seven days.');
+    localStorage.setItem(PROFILE_KEY,JSON.stringify({name,avatar,changed:name!==current.name?Date.now():current.changed}));
+    form.closest('#modal')?.remove();
+    document.querySelectorAll('.top [data-act=profile]').forEach(button=>{
+      button.outerHTML=profileButton(button.classList.contains('profile-summary'));
+    });
+    document.querySelectorAll('.comment-editor .compose-avatar').forEach(avatarEl=>{avatarEl.innerHTML=profileAvatar(readProfile())});
+    toast('Profile saved');
+  }catch(e){status.textContent=e.message||'Could not save this profile in your browser.'}
+  finally{submit.disabled=false}
+}
+let commentSubmitting=false;
+function recentComment(){
+  try{return Date.now()-Number(localStorage.getItem('noxtez:last-comment')||0)<15000}catch(e){return false}
 }
 function commentTag(name){return '@'+String(name||'').trim().replace(/^@+/,'').replace(/\s+/g,'_')}
 function commentForm(postId,reply){
-  const name=commentName();
   return `<form class="comment-editor" data-form="cm" data-id="${postId}" ${reply?`data-parent="${reply.id}"`:''}>
-    ${reply?'':`<span class="comment-avatar compose-avatar" aria-hidden="true">${name?esc(name[0].toUpperCase()):'+'}</span>`}
+    ${reply?'':`<span class="comment-avatar compose-avatar" aria-hidden="true">${profileAvatar(readProfile())}</span>`}<input type="text" hidden name="contact_field" tabindex="-1" autocomplete="off">
     <div class="compose-body"><textarea name="t" rows="1" required maxlength="800" placeholder="${reply?`Reply to ${esc(commentTag(reply.name))}…`:'Add a comment…'}" aria-label="${reply?'Reply':'Comment'}"></textarea>
-    <div class="compose-fields" ${reply?'':'hidden'}>${name?'':'<input name="n" required maxlength="40" autocomplete="nickname" placeholder="Choose a username" aria-label="Username">'}<div class="compose-actions"><button type="button" class="comment-action" data-act="commentcancel">Cancel</button><button type="submit" class="btn pri sm">${reply?'Reply':'Comment'}</button></div></div></div>
+    <div class="compose-fields" ${reply?'':'hidden'}><div class="compose-actions"><button type="button" class="comment-action" data-act="commentcancel">Cancel</button><button type="submit" class="btn pri sm">${reply?'Reply':'Comment'}</button></div></div></div>
   </form>`;
 }
 document.addEventListener('focusin', e=>{
