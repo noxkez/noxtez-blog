@@ -359,14 +359,24 @@ CS.i=0;CS.n=L.length;slide(0);play();const el=c.firstChild;let x0=null;el.onmous
 el.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;clearInterval(CS.t)},{passive:true});el.addEventListener('touchend',e=>{if(x0!==null){const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>40)slide(CS.i+(dx<0?1:-1));x0=null}play()})}
 function home(){app.innerHTML=head(true)+`<main class="wrap"><h1 class="vh">${esc(S.set.title)}${S.set.tagline?' — '+esc(S.set.tagline):''}</h1><div id="car"></div>${dealStrip()}<div class="bar" id="chips"></div><div id="list"></div>${adHtml('bottom')}</main>`+foot();car();chips();list()}
 function chips(){const c=$('#chips');if(!c)return;c.innerHTML=`<button class="chip ${!H.cat&&!H.saved&&!H.tag?'on':''}" data-act="cat" data-v="">All</button>`+S.cats.map(x=>`<button class="chip ${H.cat===x?'on':''}" data-act="cat" data-v="${esc(x)}">${esc(x)}</button>`).join('')+`<button class="chip ${H.saved?'on':''}" data-act="saved">Saved</button>`+(H.tag?`<button class="chip on" data-act="cat" data-v="">#${esc(H.tag)} ×</button>`:'')+`<select id="sort" aria-label="Sort posts" style="margin-left:auto">${[['new','Newest'],['old','Oldest'],['pop','Most viewed'],['like','Most liked']].map(([k,l])=>`<option value="${k}" ${H.sort===k?'selected':''}>${l}</option>`).join('')}</select>`}
-function feedAdAfter(count,shown,total,wide){
-  if(wide)return count>=6&&count%3===0&&count<total;
+function feedAdAfter(count,shown,total,wideColumns){
+  if(wideColumns)return count%(wideColumns*2)===0&&count<total;
   return count<shown&&(count%3===0||(shown<=3&&count===1&&shown>1));
 }
 function list(){const sv=lk('fieldnotes:saved'),q=H.q.toLowerCase();let v=vis().filter(p=>(!H.cat||p.cat===H.cat)&&(!H.tag||p.tags.includes(H.tag))&&(!H.saved||sv.includes(p.id))&&(!q||(p.title+' '+p.excerpt+' '+(p.body||'')+' '+p.tags.join(' ')).toLowerCase().includes(q)));
 v.sort((a,b)=>H.sort==='old'?a.date-b.date:H.sort==='pop'?b.views-a.views:H.sort==='like'?b.likes-a.likes:b.date-a.date);
-const wide=matchMedia('(min-width:1050px) and (pointer:fine)').matches,shown=Math.min(H.n,v.length);
-$('#list').innerHTML=v.length?`<div class="grid">${v.slice(0,shown).map((p,i)=>card(p)+(feedAdAfter(i+1,shown,v.length,wide)?adHtml('feed','span'):'')).join('')}</div>${v.length>H.n?'<p style="text-align:center;margin-top:30px"><button class="btn" data-act="more">Load more</button></p>':''}`:`<div class="empty"><h3>No posts found</h3><p>Try another search or clear the filters.</p></div>`;initG()}
+const feed=$('#list');
+if(!v.length){
+  feed.innerHTML='<div class="empty"><h3>No posts found</h3><p>Try another search or clear the filters.</p></div>';
+  initG();return;
+}
+feed.innerHTML='<div class="grid"></div>';
+const grid=feed.firstElementChild,shown=Math.min(H.n,v.length);
+const wide=matchMedia('(min-width:1050px) and (pointer:fine)').matches;
+const columns=wide?(getComputedStyle(grid).gridTemplateColumns.match(/[\d.]+px/g)||[]).length:0;
+grid.innerHTML=v.slice(0,shown).map((p,i)=>card(p)+(feedAdAfter(i+1,shown,v.length,columns)?adHtml('feed','span'):'')).join('');
+if(v.length>shown)feed.insertAdjacentHTML('beforeend','<p style="text-align:center;margin-top:30px"><button class="btn" data-act="more">Load more</button></p>');
+initG()}
 let articleRequest=0,prefetchedArticle;
 function routePath(){
   const pathname=location.pathname;
