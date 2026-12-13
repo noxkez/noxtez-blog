@@ -481,6 +481,18 @@ footer{padding:var(--s5) 0 var(--s6)}
   .reader-head:not(.head-row)>nav{width:100%}
   .top .reader-head:not(.head-row){grid-template-columns:minmax(0,1fr)}
 }
+.top .reader-head>.logo{justify-self:start;text-align:left}
+@media(min-width:761px){
+  .reader-head>nav>.reader-home{margin-right:auto}
+  .reader-head>nav>[data-act=theme]{margin-left:0}
+}
+@media(max-width:760px){
+  .top .reader-head>nav>.reader-home{padding-inline:8px}
+  .top .reader-head>nav>[data-act=theme]{width:36px;height:36px;min-height:36px;padding:0;justify-content:center;background-size:17px}
+  .top .reader-head>nav>.profile-button{min-height:46px;padding-inline:6px}
+  .top .reader-head>nav>.profile-button.profile-empty{width:46px;height:46px;padding:0}
+  .top .reader-head>nav .profile-avatar{width:34px;height:34px}
+}
 </style>
 </head>
 <body>
@@ -488,6 +500,6 @@ footer{padding:var(--s5) 0 var(--s6)}
 <div id="app"></div><div id="toast" hidden></div>
 <noscript>Noxtez needs JavaScript to run.</noscript>
 <script src="supabase.js"></script>
-<script src="app.js?v=36"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>
