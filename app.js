@@ -287,7 +287,7 @@ const foot=()=>`<footer><div class="wrap"><span data-act="secret">©</span> ${ne
 function card(p,lazyCover=false){return`<article class="card" data-go="${p.slug}">${lazyCover===true&&p.img?`<img class="cover reading-cover" src="${esc(p.img)}" alt="" loading="lazy" decoding="async">`:`<div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div>`}<div class="meta" style="margin-top:12px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span></div><h3><a class="tl" href="${BASE}/post/${p.slug}/">${esc(p.title)}</a></h3><p>${esc(p.excerpt)}</p></article>`}
 function adHtml(slot,cls){const L=S.ads.filter(a=>a.slot===slot&&a.on&&(a.type==='google'?slot!=='carousel'&&/^\d+$/.test(a.unit)&&/^ca-pub-\d+$/.test(S.set.adsense):(a.title||a.img)));if(!L.length)return S.set.ph===false?'':`<div class="ad ${cls||''}" style="cursor:default"><small>Advertisement</small><b>Your ad here</b><span class="meta" style="justify-content:center">This spot is free. Add an ad in Admin → Ads.</span></div>`;const a=L[Math.floor(Math.random()*L.length)];if(a.type==='google')return`<div class="ad google-ad ${cls||''}" data-adid="${a.id}" data-slot="${slot}" style="cursor:default"><small>Advertisement</small><ins class="adsbygoogle" style="display:block" data-ad-client="${esc(S.set.adsense)}" data-ad-slot="${esc(a.unit)}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>`;return`<button type="button" class="ad ${cls||''}" data-ad="${a.id}" data-slot="${slot}"><small>Advertisement</small>${a.img?`<img src="${a.img}" alt="${esc(a.title)}">`:''}<b>${esc(a.title)}</b><span class="meta" style="justify-content:center">${esc(a.text)}</span></button>`}
 let GS;const loadG=()=>GS=GS||new Promise((ok,no)=>{if(!S.set.adsense)return no();const s=document.createElement('script');s.async=true;s.crossOrigin='anonymous';s.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+encodeURIComponent(S.set.adsense);s.onload=ok;s.onerror=no;document.head.appendChild(s)});
-function initG(){const mn=document.querySelector('main');if(mn){mn.id='main';mn.tabIndex=-1}trackAds();const n=[...document.querySelectorAll('ins.adsbygoogle:not([data-d])')];if(!n.length)return;n.forEach(i=>i.dataset.d=1);loadG().then(()=>n.forEach(()=>{try{(window.adsbygoogle=window.adsbygoogle||[]).push({})}catch(e){}}),()=>n.forEach(i=>i.closest('.ad')?.remove()))}
+function initG(){initDealImages();const mn=document.querySelector('main');if(mn){mn.id='main';mn.tabIndex=-1}trackAds();const n=[...document.querySelectorAll('ins.adsbygoogle:not([data-d])')];if(!n.length)return;n.forEach(i=>i.dataset.d=1);loadG().then(()=>n.forEach(()=>{try{(window.adsbygoogle=window.adsbygoogle||[]).push({})}catch(e){}}),()=>n.forEach(i=>i.closest('.ad')?.remove()))}
 function slides(){const v=vis().slice(0,8).map(p=>({t:'p',p}));S.ads.filter(a=>a.slot==='carousel'&&a.on&&a.type!=='google'&&(a.title||a.img||a.video)).forEach((a,i)=>v.splice(Math.min(v.length,2+i*3),0,{t:'a',a}));for(let i=v.length-1;i>0;i--){
   const j=Math.floor(Math.random()*(i+1));
   [v[i],v[j]]=[v[j],v[i]];
@@ -499,11 +499,17 @@ document.addEventListener('input',e=>{const t=e.target;
 if(t.id==='q'){H.q=t.value;H.n=6;list()}else if(t.id==='pq'){A.pq=t.value;ptable()}
 else if(t.dataset.f&&A.d){A.d[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.f==='title'&&!A.d.id&&!A.d.slugEdited){A.d.slug=slugify(t.value);const s=$('[data-f=slug]');if(s)s.value=A.d.slug}if(t.dataset.f==='slug')A.d.slugEdited=true}
 else if(t.dataset.s){S.set[t.dataset.s]=t.type==='checkbox'?t.checked:t.value;save()}
-else if(t.dataset.pf||t.dataset.df){const isP=!!t.dataset.pf,k=t.dataset.pf||t.dataset.df,o=(isP?S.pages:S.deals).find(x=>x.id===t.dataset.id);if(o){const old=o.title;o[k]=t.type==='checkbox'?t.checked:t.value;if(k==='title'&&o.title.trim()&&(!o.slug||o.slug===slugify(old)||o.slug.startsWith(isP?'new-page':'new-deal-'))){const candidate=slugify(o.title);if(isP||!S.deals.some(deal=>deal!==o&&deal.slug===candidate))o.slug=candidate;const si=document.querySelector((isP?'[data-pf=slug]':'[data-df=slug]')+'[data-id="'+o.id+'"]');if(si)si.value=o.slug}save()}}
+else if(t.dataset.pf||t.dataset.df){const isP=!!t.dataset.pf,k=t.dataset.pf||t.dataset.df,o=(isP?S.pages:S.deals).find(x=>x.id===t.dataset.id);if(o){const old=o.title,previousLink=o.link;o[k]=t.type==='checkbox'?t.checked:t.value;if(k==='title'&&o.title.trim()&&(!o.slug||o.slug===slugify(old)||o.slug.startsWith(isP?'new-page':'new-deal-'))){const candidate=slugify(o.title);if(isP||!S.deals.some(deal=>deal!==o&&deal.slug===candidate))o.slug=candidate;const si=document.querySelector((isP?'[data-pf=slug]':'[data-df=slug]')+'[data-id="'+o.id+'"]');if(si)si.value=o.slug}
+if(!isP&&k==='link'){
+  if(o.img&&importedDealImage(o.img)&&!o.imageLink)o.imageLink=httpUrl(previousLink)?.href;
+  clearTimeout(dealImageTimers.get(o.id));
+  dealImageTimers.set(o.id,setTimeout(()=>dealMeta(o.id,t.value),700));
+}
+save()}}
 else if(t.dataset.af){const a=S.ads.find(x=>x.id===t.dataset.id);a[t.dataset.af]=t.type==='checkbox'?t.checked:t.value;save();if(t.dataset.af==='type')adm()}});
 document.addEventListener('change',e=>{const t=e.target;
 if(t.id==='sort'){H.sort=t.value;list()}else if(t.id==='pf'){A.pf=t.value;ptable()}
-else if(t.dataset.df==='link'){dealMeta(t.dataset.id,t.value)}
+else if(t.dataset.df==='link'){clearTimeout(dealImageTimers.get(t.dataset.id));dealMeta(t.dataset.id,t.value)}
 else if(t.dataset.pimg&&t.files[0]){const id=t.dataset.pimg;toast('Uploading…');upImg(t.files[0]).then(u=>{const p=S.pages.find(x=>x.id===id);p.body=(p.body||'')+'\n\n![]('+u+')\n';save();adm()}).catch(()=>toast('Upload failed'))}
 else if(t.dataset.vup&&t.files[0]){const id=t.dataset.vup;toast('Uploading video…');upVideo(t.files[0]).then(u=>{S.ads.find(x=>x.id===id).video=u;save();adm()}).catch(e=>toast(e.message==='big'?'That video is over 50 MB':'Video upload failed'))}
 else if('bodyimg' in t.dataset&&t.files[0]){
@@ -518,7 +524,15 @@ else if('iconup' in t.dataset&&t.files[0]){
   uploadAppIcons(t.files[0]).then(icons=>{S.set.icons=icons;save();applyLogo();adm()}).catch(()=>toast('Could not upload app icon')).finally(()=>input.disabled=false);
 }
 else if('lup' in t.dataset&&t.files[0]){toast('Uploading…');upImg(t.files[0]).then(u=>{S.set.logo=u;save();adm()}).catch(()=>toast('Upload failed'))}
-else if(t.dataset.dfile&&t.files[0]){const id=t.dataset.dfile;toast('Uploading…');upImg(t.files[0]).then(u=>{S.deals.find(x=>x.id===id).img=u;save();adm()}).catch(()=>toast('Upload failed'))}
+else if(t.dataset.dfile&&t.files[0]){
+  const id=t.dataset.dfile,d=S.deals.find(item=>item.id===id);if(!d)return;
+  clearTimeout(dealImageTimers.get(id));
+  const ticket=beginDealImage(d,'Uploading image…'),file=t.files[0];d.imageUploading=ticket;t.value='';
+  upImg(file).then(url=>{
+    if(!currentDealImage(d,ticket))return;
+    d.img=url;save();updateDealImage(d,'Uploaded image');
+  }).catch(()=>{if(currentDealImage(d,ticket))updateDealImage(d,'Upload failed. Please try again.')}).finally(()=>{if(d.imageUploading===ticket)d.imageUploading=null});
+}
 else if(t.dataset.aup&&t.files[0]){const id=t.dataset.aup;toast('Uploading…');upImg(t.files[0]).then(u=>{S.ads.find(x=>x.id===id).img=u;save();adm()}).catch(()=>toast('Upload failed'))}
 else if('up' in t.dataset&&t.files[0]){toast('Uploading…');upImg(t.files[0]).then(u=>{A.d.img=u;adm()}).catch(()=>toast('Upload failed'))}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,k=f.dataset.form,v=n=>f.elements[n]?.value.trim();
@@ -606,7 +620,7 @@ pgtpl(){const t=PT[v];if(S.pages.some(p=>p.slug===v))return toast('That page alr
 pgdel(){ask('Delete this page?',()=>{S.pages=S.pages.filter(p=>p.id!==id);save();adm()})},
 dladd(){const id=uid();S.deals.unshift({id,title:'',slug:'new-deal-'+id.slice(0,8),blurb:'',img:'',price:'',old:'',store:'',link:'',badge:'',cat:'',featured:false,on:true,clicks:0,cover:0});save();adm();document.querySelector('[data-df=title][data-id="'+id+'"]')?.focus()},
 dldel(){ask('Delete this deal?',()=>{S.deals=S.deals.filter(d=>d.id!==id);save();adm()})},
-dlrm(){S.deals.find(d=>d.id===id).img='';save();adm()},
+dlrm(){const d=S.deals.find(item=>item.id===id);if(!d)return;beginDealImage(d,'Image removed');d.img='';save();updateDealImage(d,'Image removed')},
 async logout(){await sb.auth.signOut();location.href=BASE+'/'},
 install(){if(IP){IP.prompt();IP=null;el.remove()}},
 theme(){const r=document.documentElement,d=r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches);r.dataset.theme=d?'light':'dark';try{localStorage.setItem('noxtez:theme',r.dataset.theme)}catch(e){}},
@@ -676,7 +690,7 @@ const DISC='Some links here are affiliate links. If you buy through them we may 
 const PT={about:['About','## About me\n\nTell visitors who you are. Add a photo with the Add image button, and links like [My channel](https://example.com).'],contact:['Contact Us','## Get in touch\n\nWe would love to hear from you.\n\n**Email:** add-your-email@example.com\n\nWe usually reply within 2 to 3 days.'],terms:['Terms of Service','## Terms\n\nBy using this site you agree to these terms.\n\nContent is for general information only. We are not responsible for third-party sites we link to.'],'affiliate-disclosure':['Affiliate Disclosure','## Affiliate disclosure\n\nSome links on this site are affiliate links. If you buy through them we may earn a commission at no extra cost to you. This never changes our opinion or our recommendations.']};
 const footLinks=()=>S.pages.filter(p=>p.foot&&p.pub&&p.slug!=='privacy').map(p=>` · <button type="button" class="logo" style="font-size:inherit;font-weight:400;color:inherit" data-act="nav" data-v="${esc(p.slug)}">${esc(p.title)}</button>`).join('');
 function pageView(p){seo(p.title+' — '+S.set.title,(p.body||'').replace(/[#*>`\[\]]/g,'').slice(0,150),null);app.innerHTML=head()+`<main class="wrap"><div class="art"><h1>${esc(p.title)}</h1><div class="prose">${md(p.body||'')}</div></div>${p.slug==='about'?'':adHtml('bottom')}</main>`+foot();scrollTo(0,0);initG()}
-const dealHtml=(d,inline)=>`<div class="deal${inline?' inline':''}" data-act="deal" data-id="${d.id}">${d.img?`<div class="dimg"><img src="${esc(d.img)}" alt="" loading="lazy" decoding="async"></div>`:`<div class="dimg" style="background:${cov({cover:d.cover||0})}"></div>`}<div class="dbody">${d.badge?`<span class="dbadge">${esc(d.badge)}</span>`:''}<b>${esc(d.title)}</b><span class="meta">${esc(d.blurb)}</span><div class="row"><span class="price">${esc(d.price)}</span>${d.old?`<s class="meta">${esc(d.old)}</s>`:''}${d.store?`<span class="meta">at ${esc(d.store)}</span>`:''}</div><div class="row"><button type="button" class="btn pri sm" data-act="deal" data-id="${d.id}">Get this deal</button><button type="button" class="btn sm" data-act="dealshare" data-id="${d.id}" aria-label="Share ${esc(d.title)}">Share</button><small class="meta">Affiliate link</small></div></div></div>`;
+const dealHtml=(d,inline)=>`<div class="deal${inline?' inline':''}" data-act="deal" data-id="${d.id}">${dealPicture(d)}<div class="dbody">${d.badge?`<span class="dbadge">${esc(d.badge)}</span>`:''}<b>${esc(d.title)}</b><span class="meta">${esc(d.blurb)}</span><div class="row"><span class="price">${esc(d.price)}</span>${d.old?`<s class="meta">${esc(d.old)}</s>`:''}${d.store?`<span class="meta">at ${esc(d.store)}</span>`:''}</div><div class="row"><button type="button" class="btn pri sm" data-act="deal" data-id="${d.id}">Get this deal</button><button type="button" class="btn sm" data-act="dealshare" data-id="${d.id}" aria-label="Share ${esc(d.title)}">Share</button><small class="meta">Affiliate link</small></div></div></div>`;
 const dealCard=slug=>{const d=S.deals.find(x=>x.slug===slug&&live(x));return d?dealHtml(d,true):''};
 function md(t){const r=md0(t);return r.includes('class="deal inline"')?`<p class="meta">Affiliate disclosure: ${DISC}</p>`+r:r}
 function dealStrip(){const L=S.deals.filter(d=>live(d)&&d.featured).slice(0,4);if(!L.length)return'';return`<section style="margin:26px 0"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Top picks</h3><button class="btn sm" data-act="nav" data-v="deals">All deals</button></div><p class="meta" style="margin:4px 0 12px">${DISC}</p><div class="deals">${L.map(d=>dealHtml(d)).join('')}</div></section>`}
@@ -684,7 +698,7 @@ function dealsView(){seo('Deals and picks — '+S.set.title,DISC,null);const L=S
 app.innerHTML=head()+`<main class="wrap deals-page"><div class="art" style="padding-bottom:8px"><h1>Deals and picks</h1><p class="meta">${DISC}</p></div>${cs.length?`<div class="bar"><button class="chip ${!c?'on':''}" data-act="dealcat" data-v="">All</button>${cs.map(x=>`<button class="chip ${c===x?'on':''}" data-act="dealcat" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}<div class="deals">${L.filter(d=>!c||d.cat===c).map(d=>dealHtml(d)).join('')||'<p class="empty">No deals yet.</p>'}</div>${adHtml('bottom')}</main>`+foot();scrollTo(0,0);initG()}
 function pagesAdm(){return`<div class="row" style="justify-content:space-between"><h2>Pages</h2><button class="btn pri" data-act="pgadd">Add page</button></div><p class="meta">Pages such as Contact Us or Terms. Tick “Show in footer” to add a link next to Privacy. A page with the address “privacy” or “about” replaces the built-in one.</p><div class="row" style="margin-bottom:12px">${Object.keys(PT).map(k=>`<button class="btn sm" data-act="pgtpl" data-v="${k}">+ ${PT[k][0]}</button>`).join('')}</div>${S.pages.map(p=>`<div class="panel fm" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><span class="meta">/${esc(p.slug)}</span><button class="btn sm bad" data-act="pgdel" data-id="${p.id}">Delete</button></div><label>Title<input data-pf="title" data-id="${p.id}" value="${esc(p.title)}"></label><label>Address (slug)<input data-pf="slug" data-id="${p.id}" value="${esc(p.slug)}"></label><label>Content (Markdown)<textarea data-pf="body" data-id="${p.id}" rows="8">${esc(p.body)}</textarea></label><div class="row"><label class="btn sm" style="cursor:pointer">Add image<input type="file" accept="image/*" data-pimg="${p.id}" hidden></label><small class="meta">Adds the picture to the end of the text. Make links like [name](https://…)</small></div><div class="row"><label class="row"><input type="checkbox" style="width:auto" data-pf="foot" data-id="${p.id}" ${p.foot?'checked':''}> Show in footer</label><label class="row"><input type="checkbox" style="width:auto" data-pf="pub" data-id="${p.id}" ${p.pub?'checked':''}> Published</label></div></div>`).join('')||'<p class="empty">No pages yet.</p>'}`}
 function dealsAdm(){const f=(d,k,l,ph)=>`<label>${l}<input data-df="${k}" data-id="${d.id}" value="${esc(d[k]||'')}" placeholder="${ph||''}"></label>`;
-return`<div class="row" style="justify-content:space-between"><h2>Deals (affiliate)</h2><button class="btn pri" data-act="dladd">Add deal</button></div><p class="meta">Affiliate products. They show on the Deals page, under “Top picks” on the home page (if featured) and inside any post where you type the shortcode shown below. Links must start with https://</p>${S.deals.map(d=>`<div class="panel fm" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><span class="meta">${d.clicks||0} clicks · shortcode <b>[[deal:${esc(d.slug)}]]</b></span><button class="btn sm bad" data-act="dldel" data-id="${d.id}">Delete</button></div>${f(d,'title','Product name','Enter product name')}${f(d,'slug','Short name for the shortcode')}${f(d,'link','Affiliate link','https://')}<div class="row">${f(d,'price','Price','$29')}${f(d,'old','Old price (optional)','$49')}${f(d,'store','Store','Amazon')}</div><div class="row">${f(d,'badge','Badge (optional)','Best value')}${f(d,'cat','Category','Gear')}</div><label>Short description<textarea data-df="blurb" data-id="${d.id}" rows="2">${esc(d.blurb)}</textarea></label><div class="row">${d.img?`<i class="on" style="width:44px;height:30px;border-radius:8px;background:url(${esc(d.img)}) center/cover"></i><button class="btn sm" data-act="dlrm" data-id="${d.id}">Remove image</button>`:''}<label class="btn sm" style="cursor:pointer">${d.img?'Replace image':'Upload product image'}<input type="file" accept="image/*" data-dfile="${d.id}" hidden></label><button class="btn sm" data-act="dlfind" data-id="${d.id}">Find image from link</button></div><div class="row"><label class="row"><input type="checkbox" style="width:auto" data-df="featured" data-id="${d.id}" ${d.featured?'checked':''}> Show in “Top picks” on home</label><label class="row"><input type="checkbox" style="width:auto" data-df="on" data-id="${d.id}" ${d.on?'checked':''}> Active</label></div></div>`).join('')||'<p class="empty">No deals yet. Tap Add deal.</p>'}`}
+return`<div class="row" style="justify-content:space-between"><h2>Deals (affiliate)</h2><button class="btn pri" data-act="dladd">Add deal</button></div><p class="meta">Affiliate products. They show on the Deals page, under “Top picks” on the home page (if featured) and inside any post where you type the shortcode shown below. Links must start with https://</p>${S.deals.map(d=>`<div class="panel fm" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><span class="meta">${d.clicks||0} clicks · shortcode <b>[[deal:${esc(d.slug)}]]</b></span><button class="btn sm bad" data-act="dldel" data-id="${d.id}">Delete</button></div>${f(d,'title','Product name','Enter product name')}${f(d,'slug','Short name for the shortcode')}${f(d,'link','Affiliate link','https://')}<div class="row">${f(d,'price','Price','$29')}${f(d,'old','Old price (optional)','$49')}${f(d,'store','Store','Amazon')}</div><div class="row">${f(d,'badge','Badge (optional)','Best value')}${f(d,'cat','Category','Gear')}</div><label>Short description<textarea data-df="blurb" data-id="${d.id}" rows="2">${esc(d.blurb)}</textarea></label><div class="row">${dealImageFields(d)}</div><div class="row"><label class="row"><input type="checkbox" style="width:auto" data-df="featured" data-id="${d.id}" ${d.featured?'checked':''}> Show in “Top picks” on home</label><label class="row"><input type="checkbox" style="width:auto" data-df="on" data-id="${d.id}" ${d.on?'checked':''}> Active</label></div></div>`).join('')||'<p class="empty">No deals yet. Tap Add deal.</p>'}`}
 
 
 /* ===== replies, video slides, auto product image ===== */
@@ -737,9 +751,143 @@ function threads(p){
 }
 const live=d=>d.on&&!!d.title?.trim()&&!!httpUrl(d.link);
 async function upVideo(file){if(file.size>50*1024*1024)throw new Error('big');const ext=file.type==='video/webm'?'webm':'mp4',name=crypto.randomUUID()+'.'+ext;const {error}=await sb.storage.from('videos').upload(name,file,{contentType:file.type||'video/mp4',cacheControl:'31536000'});if(error)throw error;return sb.storage.from('videos').getPublicUrl(name).data.publicUrl}
-async function dealMeta(id,url,force){const d=S.deals.find(x=>x.id===id);if(!d||!/^https?:\/\//.test(url||'')||(d.img&&!force))return;toast('Looking for the product image…');
-try{const r=await fetch('https://api.microlink.io/?url='+encodeURIComponent(url)),j=await r.json(),m=j&&j.data;if(!m||!m.image||!m.image.url)return toast('No image found. Please upload one.');
-d.img=m.image.url;if(!d.blurb)d.blurb=(m.description||'').slice(0,160);if(!d.store)d.store=m.publisher||'';save();adm();toast('Image added from the link')}catch(e){toast('Could not read that link. Please upload an image.')}}
+const dealImageTimers=new Map(),dealImageEdits=new Map(),dealImageRequests=new Map();
+let dealImageObserver;
+function dealPicture(deal){
+  const image=httpUrl(deal.img);
+  return '<div class="dimg" data-deal-picture="'+esc(deal.id)+'">'+
+    (image?'<img src="'+esc(image.href)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'<span class="deal-image-empty">Product image unavailable</span>')+'</div>';
+}
+function dealImageFields(deal){
+  const image=httpUrl(deal.img),id=esc(deal.id);
+  return '<div class="deal-image-fields" data-deal-image-editor="'+id+'"><div class="row">'+
+    '<img alt="" class="deal-admin-image" '+(image?'src="'+esc(image.href)+'"':'hidden')+'>'+
+    '<label class="btn sm editor-upload"><span data-upload-label>'+(image?'Replace image':'Upload product image')+'</span><input type="file" accept="image/*" data-dfile="'+id+'" hidden></label>'+
+    '<button type="button" class="btn sm" data-act="dlfind" data-id="'+id+'">Find image from link</button>'+
+    '<button type="button" class="btn sm" data-act="dlrm" data-id="'+id+'" '+(image?'':'hidden')+'>Remove image</button></div>'+
+    '<p class="meta" role="status" data-deal-image-status>Paste a product link to look for its image automatically.</p></div>';
+}
+function updateDealImage(deal,message){
+  const editor=[...document.querySelectorAll('[data-deal-image-editor]')].find(el=>el.dataset.dealImageEditor===deal.id);
+  if(!editor)return;
+  const preview=editor.querySelector('img'),image=httpUrl(deal.img);
+  preview.hidden=!image;
+  if(image)preview.src=image.href;else preview.removeAttribute('src');
+  editor.querySelector('[data-upload-label]').textContent=image?'Replace image':'Upload product image';
+  editor.querySelector('[data-act=dlrm]').hidden=!image;
+  editor.querySelector('[data-deal-image-status]').textContent=message;
+}
+function beginDealImage(deal,message){
+  const ticket=Symbol(deal.id);
+  dealImageEdits.set(deal.id,ticket);
+  updateDealImage(deal,message);
+  return ticket;
+}
+const currentDealImage=(deal,ticket)=>S.deals.includes(deal)&&dealImageEdits.get(deal.id)===ticket;
+function importedDealImage(value){
+  const url=httpUrl(value);
+  return !!url&&(url.hash==='#noxtez-product-preview'||!url.href.startsWith(SB_URL+'/storage/v1/object/public/media/'));
+}
+function cachedDealImage(key){
+  try{
+    const record=JSON.parse(sessionStorage.getItem(key)||'null');
+    return record&&record.expires>Date.now()?record:null;
+  }catch(e){return null}
+}
+function findDealImage(link,force=false){
+  const product=httpUrl(link);
+  if(!product)return Promise.resolve(null);
+  product.hash='';
+  const key='noxtez:deal-image:'+product.href;
+  if(!force){
+    const cached=cachedDealImage(key);
+    if(cached)return Promise.resolve(cached.url);
+  }
+  if(dealImageRequests.has(key))return dealImageRequests.get(key);
+  const result=(async()=>{
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8500);
+    let image=null;
+    try{
+      const endpoint=new URL('https://api.microlink.io/');
+      endpoint.searchParams.set('url',product.href);
+      const productSelector='#landingImage, #imgBlkFront, main img[itemprop=image], img[itemprop=image]';
+      endpoint.searchParams.set('data.productImage.selector',productSelector);
+      endpoint.searchParams.set('data.productImage.attr','src');
+      endpoint.searchParams.set('data.productImage.type','image');
+      const response=await fetch(endpoint,{signal:controller.signal});
+      if(response.ok){
+        const payload=await response.json(),data=payload.data||{};
+        const candidates=[data.productImage,data.image];
+        for(const candidate of candidates){
+          const url=httpUrl(candidate?.url);
+          if(!url||url.protocol!=='https:'||candidate.width&&candidate.width<120||candidate.height&&candidate.height<120)continue;
+          if(data.logo?.url===url.href)continue;
+          image=url.href;break;
+        }
+      }
+      try{sessionStorage.setItem(key,JSON.stringify({url:image,expires:Date.now()+(image?86400000:120000)}))}catch(e){}
+    }catch(e){}finally{clearTimeout(timeout)}
+    return image;
+  })().finally(()=>dealImageRequests.delete(key));
+  dealImageRequests.set(key,result);
+  return result;
+}
+async function dealMeta(id,link,force=false){
+  const deal=S.deals.find(item=>item.id===id),url=httpUrl(link);
+  if(!deal||deal.imageUploading)return;
+  const automatic=importedDealImage(deal.img);
+  if(automatic&&deal.imageLink&&deal.imageLink!==url?.href){
+    deal.img='';deal.imageLink=null;save();updateDealImage(deal,'Looking for an image for the new link.');
+  }
+  if(!url||(!force&&deal.img&&(!automatic||deal.imageLink===url.href)))return;
+  const ticket=beginDealImage(deal,'Looking for the product image…');
+  const image=await findDealImage(url.href,force);
+  if(!currentDealImage(deal,ticket)||httpUrl(deal.link)?.href!==url.href)return;
+  if(image){
+    const imported=new URL(image);imported.hash='noxtez-product-preview';
+    deal.img=imported.href;deal.imageLink=url.href;save();
+    updateDealImage(deal,'Image found from the product link');
+  }else{
+    updateDealImage(deal,'This store did not return a usable image. You can upload one instead.');
+  }
+}
+function initDealImages(){
+  dealImageObserver?.disconnect();
+  const loadPicture=async picture=>{
+    const deal=S.deals.find(item=>item.id===picture.dataset.dealPicture);
+    if(!deal||picture.dataset.checked)return;
+    picture.dataset.checked='yes';
+    const old=picture.querySelector('img');
+    const url=await findDealImage(deal.link);
+    if(!url||!picture.isConnected||url===old?.src)return;
+    const img=new Image();
+    img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';
+    img.onload=()=>{if(picture.isConnected)picture.replaceChildren(img)};
+    img.src=url;
+  };
+  if('IntersectionObserver' in window){
+    dealImageObserver=new IntersectionObserver((entries,observer)=>{
+      for(const entry of entries)if(entry.isIntersecting){
+        observer.unobserve(entry.target);
+        loadPicture(entry.target);
+      }
+    },{rootMargin:'100px'});
+  }
+  document.querySelectorAll('[data-deal-picture]').forEach(picture=>{
+    if(picture.dataset.checked)return;
+    const image=picture.querySelector('img');
+    const recover=()=>{
+      const empty=document.createElement('span');empty.className='deal-image-empty';empty.textContent='Product image unavailable';
+      picture.replaceChildren(empty);
+      loadPicture(picture);
+    };
+    if(image){
+      if(image.complete&&!image.naturalWidth)recover();
+      else if(!image.dataset.dealBound){image.dataset.dealBound='yes';image.addEventListener('error',recover,{once:true})}
+    }else if(dealImageObserver)dealImageObserver.observe(picture);
+    else loadPicture(picture);
+  });
+}
 
 IC.dl=SV('M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3');IC.vol=SV('M11 5L6 9H2v6h4l5 4V5z M15.5 8.5a5 5 0 010 7 M19 5a9 9 0 010 14');IC.mute=SV('M11 5L6 9H2v6h4l5 4V5z M23 9l-6 6 M17 9l6 6');
 function muteUI(){const b=document.querySelector('.mt');if(b){b.innerHTML=CS.sound?IC.vol:IC.mute;b.setAttribute('aria-label',CS.sound?'Turn sound off':'Turn sound on')}}
