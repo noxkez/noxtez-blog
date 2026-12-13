@@ -426,6 +426,19 @@ footer{padding:var(--s5) 0 var(--s6)}
   .top nav button,.head-row nav button{padding-inline:6px}
   .top .profile-button{padding-inline:6px}
 }
+
+.md.reader-profile-editor,.md.reader-profile-card{width:min(100%,360px);max-height:calc(100dvh - 32px);overflow:auto;padding:18px}
+.reader-profile-editor h2,.reader-profile-card h2{margin:0 0 10px;overflow-wrap:anywhere}
+.reader-profile-editor .fm{gap:8px}
+.reader-profile-editor .fm p{margin:0;font-size:.82rem;line-height:1.4}
+.profile-editor-identity{display:flex;align-items:center;gap:12px;min-height:78px}
+.profile-editor-identity [data-profile-preview] .profile-avatar{width:76px;height:76px}
+.profile-editor-identity div{min-width:0;overflow-wrap:anywhere}
+.profile-editor-identity small{display:block;color:var(--mu)}
+.reader-profile-card{text-align:center}
+.profile-card-photo{display:flex;justify-content:center;margin:0 0 12px}
+.profile-card-photo .profile-avatar{width:112px;height:112px;font-size:2.4rem}
+.post-save-status:empty{display:none}
 </style>
 </head>
 <body>
@@ -433,6 +446,6 @@ footer{padding:var(--s5) 0 var(--s6)}
 <div id="app"></div><div id="toast" hidden></div>
 <noscript>Noxtez needs JavaScript to run.</noscript>
 <script src="supabase.js"></script>
-<script src="app.js?v=32"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>
