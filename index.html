@@ -5,7 +5,7 @@
 <title>Noxtez</title>
 <meta name="description" content="Stories, ideas and notes from Rux.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#E3DAC9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#F5F0E6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2A3439" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
@@ -15,9 +15,9 @@
 <meta property="og:site_name" content="Noxtez">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Newsreader:opsz,wght@6..72,400..600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Newsreader:opsz,wght@6..72,400..600&family=Inter:wght@400;500&family=Plus+Jakarta+Sans:wght@400..800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#E3DAC9;--sf:#F1EBDF;--ink:#2A261F;--mu:#554D40;--ln:#B6A995;--ac:#4338CA;--ac2:#D7CBB7;--onac:#fff;--ok:#0B6B49;--bad:#B42318;--r:14px;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root{--bg:#F5F0E6;--sf:#FCF8EF;--ink:#2A261F;--mu:#554D40;--ln:#B6A995;--ac:#4338CA;--ac2:#D7CBB7;--onac:#fff;--ok:#0B6B49;--bad:#B42318;--r:14px;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#2A3439;--sf:#344047;--ink:#F4F6F7;--mu:#A9B6BC;--ln:#47555D;--ac:#A3ACFF;--ac2:#3A4561;--onac:#0F1226;--ok:#4ADE80;--bad:#F87171;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#2A3439;--sf:#344047;--ink:#F4F6F7;--mu:#A9B6BC;--ln:#47555D;--ac:#A3ACFF;--ac2:#3A4561;--onac:#0F1226;--ok:#4ADE80;--bad:#F87171;color-scheme:dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
@@ -391,6 +391,41 @@ footer{padding:var(--s5) 0 var(--s6)}
   .head-row nav button{padding-inline:7px}
   .top nav .profile-button{padding-inline:4px}
 }
+
+/* Reader navigation, photos and article typography */
+.top nav{gap:8px}
+.top nav button{font-size:.94rem;min-height:42px}
+.top .profile-button{padding:4px 10px;font-size:.88rem;min-height:38px}
+.top .profile-button .profile-avatar{width:28px;height:28px}
+.profile-button>span:not(.profile-avatar){min-width:0;overflow:hidden;text-overflow:ellipsis}
+.profile-photo-preview,.comment-profile,.comment-profile-name{border:0;background:transparent;color:inherit;padding:0}
+.profile-photo-preview,.comment-profile,.comment-profile-name,.avatar-upload{cursor:pointer}
+.profile-photo-preview{justify-self:start}
+.profile-photo-preview:disabled{cursor:default}
+.profile-photo-large .profile-avatar{width:min(220px,65vw);height:min(220px,65vw);font-size:3rem}
+.profile-photo-large{margin:12px 0}
+.comment-profile .profile-avatar{width:100%;height:100%}
+.comment-profile-name{font:inherit;font-weight:700;text-align:start;overflow-wrap:anywhere}
+.comment-profile-name:hover{text-decoration:underline}
+.avatar-upload{display:inline-flex;align-items:center;gap:7px}
+[data-act=clearavatar]{color:var(--bad);border-color:var(--bad)}
+.comment-status:empty{display:none}
+.comment-status{margin:.4rem 0}
+:is(.reading,.prose).font-jakarta{--article-font:"Plus Jakarta Sans",system-ui,sans-serif}
+:is(.reading,.prose).font-serif{--article-font:Newsreader,Georgia,serif}
+:is(.reading,.prose).font-system{--article-font:system-ui,sans-serif}
+.reading .prose,.reading h1,.reading .prose :is(h2,h3,h4),.prose[class*="font-"],.prose[class*="font-"] :is(h2,h3,h4){font-family:var(--article-font,"Plus Jakarta Sans",system-ui,sans-serif)}
+.reading .prose,.prose[class*="font-"]{font-size:clamp(1.05rem,1rem + .24vw,1.2rem);line-height:1.8;overflow-wrap:anywhere}
+@media(max-width:760px){
+  .top nav{gap:5px}
+  .top nav button,.head-row nav button{padding-inline:8px;font-size:.9rem}
+  .head-row .profile-summary{max-width:132px}
+}
+@media(max-width:370px){
+  .top nav{gap:4px}
+  .top nav button,.head-row nav button{padding-inline:6px}
+  .top .profile-button{padding-inline:6px}
+}
 </style>
 </head>
 <body>
@@ -398,6 +433,6 @@ footer{padding:var(--s5) 0 var(--s6)}
 <div id="app"></div><div id="toast" hidden></div>
 <noscript>Noxtez needs JavaScript to run.</noscript>
 <script src="supabase.js"></script>
-<script src="app.js?v=31"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>
