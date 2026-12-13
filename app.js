@@ -10,7 +10,7 @@ const fmt=t=>new Date(t).toLocaleDateString(undefined,{year:'numeric',month:'sho
 const PAL=[['#4F46E5','#0EA5E9','#1E2A44'],['#0F766E','#6366F1','#14213D'],['#334155','#6366F1','#0F172A'],['#1D4ED8','#7C3AED','#111827'],['#0369A1','#14B8A6','#0B1B2B'],['#4338CA','#334155','#1E1B4B']];
 const cov=p=>p.img?`url(${p.img}) center/cover`:`radial-gradient(circle at 18% 22%,${PAL[p.cover%6][0]},transparent 55%),radial-gradient(circle at 82% 75%,${PAL[p.cover%6][1]},transparent 52%),${PAL[p.cover%6][2]}`;
 const SB_URL='https://gnbvapfiazopgdzwranq.supabase.co',SB_KEY='sb_publishable_2t8e_jFhYjc4P9LgBxRZjQ_MSswV_-h';
-const sb=supabase.createClient(SB_URL,SB_KEY);
+const sb=supabase.createClient(SB_URL,SB_KEY,{global:{fetch:(input,options)=>fetch(input,{...options,cache:'no-store'})}});
 let S={set:{title:'Noxtez',tagline:'',author:'Rux',bio:'',adsense:'',moderate:true,ph:false},cats:[],posts:[],comments:[],ads:[],pages:[],deals:[]},ADMIN=false,SNAP=null,SYNC=Promise.resolve();
 const PCOLS='id,title,slug,excerpt,category,tags,status,published_at,featured,cover,cover_url,meta,views,likes,read_min';
 const fromPost=r=>({id:r.id,title:r.title,slug:r.slug,excerpt:r.excerpt,body:r.body,cat:r.category||'',tags:r.tags||[],status:r.status,date:new Date(r.published_at).getTime(),featured:r.featured,cover:r.cover,img:r.cover_url||'',meta:r.meta||'',views:r.views,likes:r.likes,mins:r.read_min});
@@ -56,12 +56,15 @@ async function fetchPost(slug){
 async function loadComments(id){try{const d=await dbq(sb.from('comments').select('*').eq('post_id',id).order('created_at'));S.comments=S.comments.filter(c=>c.post!==id).concat(d.map(fromCom))}catch(e){}}
 const isAdmin=async()=>{try{return(await dbq(sb.rpc('is_admin')))===true}catch(e){return false}};
 const snapOf=()=>({posts:Object.fromEntries(S.posts.map(p=>[p.id,JSON.stringify(toPost(p))])),ads:Object.fromEntries(S.ads.map(a=>[a.id,JSON.stringify(toAd(a))])),com:Object.fromEntries(S.comments.map(c=>[c.id,c.ok])),pages:Object.fromEntries(S.pages.map(p=>[p.id,JSON.stringify(toPage(p))])),deals:Object.fromEntries(S.deals.map(d=>[d.id,JSON.stringify(toDeal(d))])),cats:[...S.cats],set:JSON.stringify(toSet())});
+function serializeWrite(write){
+  const result=SYNC.then(write);
+  SYNC=result.catch(()=>{});
+  return result;
+}
 function queueSave(){
   clearTimeout(save.t);
   if(!ADMIN||!SNAP)return Promise.resolve();
-  const result=SYNC.then(sync);
-  SYNC=result.catch(()=>{});
-  return result;
+  return serializeWrite(sync);
 }
 function save(){if(!ADMIN||!SNAP)return;clearTimeout(save.t);save.t=setTimeout(()=>queueSave().catch(e=>toast('Save failed: '+(e.message||e))),350)}
 async function sync(){const N=snapOf(),W=SNAP;
@@ -82,7 +85,7 @@ try{
 N.deals={...W.deals};
 if(pending.length||deleted.length)try{sessionStorage.removeItem('noxtez:public-feed')}catch(e){}
 for(const c of S.cats)if(!W.cats.includes(c))await dbq(sb.from('categories').insert({name:c}));
-const up=S.posts.filter(p=>W.posts[p.id]!==N.posts[p.id]).map(toPost);if(up.length)await dbq(sb.from('posts').upsert(up));
+const up=S.posts.filter(p=>W.posts[p.id]!==N.posts[p.id]).map(toPost);if(up.length){await dbq(sb.from('posts').upsert(up));invalidatePublicFeed()}
 const dp=Object.keys(W.posts).filter(id=>!(id in N.posts));if(dp.length)await dbq(sb.from('posts').delete().in('id',dp));
 const dc=W.cats.filter(c=>!S.cats.includes(c));if(dc.length)await dbq(sb.from('categories').delete().in('name',dc));
 const ua=S.ads.filter(a=>W.ads[a.id]!==N.ads[a.id]).map(toAd);if(ua.length)await dbq(sb.from('ads').upsert(ua));
@@ -94,6 +97,34 @@ const dpg=Object.keys(W.pages).filter(id=>!(id in N.pages));if(dpg.length)await 
 
 if(W.set!==N.set)await dbq(sb.from('settings').update(toSet()).eq('id',1));
 SNAP=N}
+function invalidatePublicFeed(){
+  try{sessionStorage.removeItem('noxtez:public-feed')}catch(e){}
+}
+function persistEditorPost(d,post){
+  return serializeWrite(async()=>{
+    const id=d.id||(d.pendingId??=uid()),row=toPost({...post,id});
+    const table=sb.from('posts');
+    const query=d.id?table.update(row).eq('id',id):table.upsert(row,{onConflict:'id'});
+    const saved=fromPost(await dbq(query.select('*').single()));
+    const index=S.posts.findIndex(item=>item.id===id);
+    if(index===-1)S.posts.push(saved);else S.posts[index]=saved;
+    if(SNAP)SNAP.posts[id]=JSON.stringify(toPost(saved));
+    invalidatePublicFeed();
+    let featureError=false;
+    if(saved.featured){
+      const previous=S.posts.filter(item=>item.id!==id&&item.featured);
+      if(previous.length)try{
+        const updated=await dbq(sb.from('posts').update({featured:false}).in('id',previous.map(item=>item.id)).select('id'));
+        for(const item of previous.filter(item=>updated.some(result=>result.id===item.id))){
+          item.featured=false;
+          if(SNAP)SNAP.posts[item.id]=JSON.stringify(toPost(item));
+        }
+        featureError=updated.length!==previous.length;
+      }catch(e){featureError=true}
+    }
+    return {featureError};
+  });
+}
 async function upImg(file){const im=await createImageBitmap(file),k=Math.min(1,1400/im.width),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const blob=await new Promise(r=>c.toBlob(r,'image/webp',.82)),name=crypto.randomUUID()+'.webp';const {error}=await sb.storage.from('media').upload(name,blob,{contentType:'image/webp',cacheControl:'31536000'});if(error)throw error;return sb.storage.from('media').getPublicUrl(name).data.publicUrl}
 const go=p=>{if(location.pathname!==BASE+p){history.pushState({},'',BASE+p);route()}else scrollTo(0,0)};
 async function uploadAppIcons(file){
@@ -155,7 +186,7 @@ async function copySiteLink(url,message){
     const input=$('#modal input');input?.focus();input?.select();
   }
 }
-function modal(h){const o=document.createElement('div');o.className='ov';o.id='modal';o.innerHTML=`<div class="md" role="dialog">${h}</div>`;o.onclick=e=>{if(e.target===o)o.remove()};document.body.appendChild(o)}
+function modal(h,kind=''){const o=document.createElement('div');o.className='ov';o.id='modal';o.innerHTML=`<div class="md ${kind}" role="dialog" aria-modal="true">${h}</div>`;o.onclick=e=>{if(e.target===o)o.remove()};document.body.appendChild(o);return o}
 let ASK;function ask(msg,fn,label){ASK=fn;modal(`<p>${esc(msg)}</p><div class="row"><button class="btn bad" data-act="yes">${label||'Delete'}</button><button class="btn" data-act="close">Cancel</button></div>`)}
 function httpUrl(value){
   try{const url=new URL(value);return /^https?:$/.test(url.protocol)&&!url.username&&!url.password?url:null}catch(e){return null}
@@ -552,7 +583,7 @@ document.addEventListener('paste',event=>{
 function editor(){const d=A.d||(A.d=blank());
 const tb=[['B','**|**'],['I','*|*'],['H2','\n## |'],['H3','\n### |'],['Quote','\n> |'],['List','\n- |'],['Code','`|`'],['Rule','\n---\n|'],['Deal','\n[[deal:|]]\n']];
 return`<div class="row" style="justify-content:space-between"><h2>${d.id?'Edit post':'Write a post'}</h2><div class="row"><button class="btn" data-act="prev">${A.prev?'Edit':'Preview'}</button><button class="btn" data-act="sv" data-v="draft">Save draft</button><button class="btn pri" data-act="sv" data-v="published">${d.id?'Update & publish':'Publish'}</button></div></div>
-<div class="fm"><label>Title<input data-f="title" value="${esc(d.title)}" placeholder="A clear, specific title"></label><div class="row"><label style="flex:1;min-width:200px">URL slug<input data-f="slug" value="${esc(d.slug)}" placeholder="auto-from-title"></label><label>Category<select data-f="cat">${S.cats.map(c=>`<option ${c===d.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label>Publish date<input type="datetime-local" data-f="date" value="${d.date}"></label></div>
+<div class="fm"><p class="meta post-save-status" role="status" data-post-save-status></p><label>Title<input data-f="title" value="${esc(d.title)}" placeholder="A clear, specific title"></label><div class="row"><label style="flex:1;min-width:200px">URL slug<input data-f="slug" value="${esc(d.slug)}" placeholder="auto-from-title"></label><label>Category<select data-f="cat">${S.cats.map(c=>`<option ${c===d.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label>Publish date<input type="datetime-local" data-f="date" value="${d.date}"></label></div>
 <label>Article font<select data-f="font">${Object.entries(ARTICLE_FONTS).map(([key,label])=>`<option value="${key}" ${(d.font||'jakarta')===key?'selected':''}>${label}</option>`).join('')}</select></label><label>Excerpt<textarea data-f="excerpt" rows="2">${esc(d.excerpt)}</textarea></label>
 ${A.prev?`<div class="panel prose font-${d.font||'jakarta'}">${md(d.body)||'Nothing to preview yet.'}</div>`:`<div><label>Content (Markdown)</label><div class="tb">${tb.map(([l,v])=>`<button class="btn sm" data-act="mdb" data-v="${esc(v)}">${l}</button>`).join('')}<label class="btn sm editor-upload">Insert image<input type="file" accept="image/*" data-bodyimg hidden></label><button class="btn sm" type="button" data-act="addlink">Add link</button></div><textarea id="body" data-f="body" rows="16">${esc(d.body)}</textarea></div>`}
 <label>Tags (comma separated)<input data-f="tags" value="${esc(d.tags)}"></label><label>SEO description<input data-f="meta" maxlength="160" value="${esc(d.meta)}"></label>
@@ -681,7 +712,6 @@ const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,v=e
 const X={
 profile(){showProfile()},
 commentprofile(){const c=S.comments.find(comment=>String(comment.id)===id&&comment.ok);if(c)viewProfilePhoto(c)},
-ownphoto(){const form=$('[data-form=reader-profile]');if(form?.dataset.avatar)viewProfilePhoto({name:readProfile().name,avatar:form.dataset.avatar},form)},
 clearavatar(){const form=$('[data-form=reader-profile]');if(form){form.elements.avatar.value='';form.dataset.avatar='';form.querySelector('[type=submit]').disabled=false;refreshProfilePhoto(form)}},
 pickavatar(){$('[data-form=reader-profile] input[name=avatar]')?.click()},
 postretry(){route()},
@@ -772,11 +802,27 @@ del(){ask('Delete this post and its comments? This cannot be undone.',()=>{S.pos
 prev(){A.prev=!A.prev;adm()},cvx(){A.d.img='';adm()},
 addlink(){const t=$('#body');if(!t)return;const selection=t.value.slice(t.selectionStart,t.selectionEnd);modal(`<h2>Add link</h2><form class="fm" data-form="editorlink"><label>URL<input name="url" type="url" placeholder="https://…" required></label><label>Link text<input name="label" value="${esc(selection)}"></label><label><input name="preview" type="checkbox" checked> Show a preview card</label><div class="row"><button type="submit" class="btn pri">Insert link</button><button type="button" class="btn" data-act="close">Cancel</button></div></form>`);$('#modal [name=url]')?.focus()},
 mdb(){const t=$('#body'),[a,b]=v.split('|'),s=t.selectionStart,e2=t.selectionEnd,sel=t.value.slice(s,e2);t.setRangeText(a+sel+b,s,e2,'end');A.d.body=t.value;t.focus()},
-sv(){const d=A.d,t=(d.title||'').trim();if(!t)return toast('Add a title first');const slug=slugify(d.slug||t);if(S.posts.some(p=>p.slug===slug&&p.id!==d.id))return toast('That URL slug is already used');
+async sv(){const d=A.d;if(!d||d.saving)return;const t=(d.title||'').trim();if(!t)return toast('Add a title first');const slug=slugify(d.slug||t);if(S.posts.some(p=>p.slug===slug&&p.id!==d.id))return toast('That URL slug is already used');
 let date=new Date(d.date).getTime()||Date.now(),st=v;if(v==='published'&&date>Date.now()+6e4)st='scheduled';
 const o={title:t,slug,excerpt:(d.excerpt||'').trim()||d.body.replace(/\[\[(?:link|deal):[^\]]+\]\]|!\[[^\]]*\]\([^\s)]+\)/g,'').trim().slice(0,140),body:d.body,cat:d.cat,tags:[...new Set(String(d.tags).split(',').map(x=>x.trim()).filter(x=>x&&publicTag(x)).concat(d.breaking?[BREAKING_TAG]:[], d.font&&d.font!=='jakarta'&&Object.hasOwn(ARTICLE_FONTS,d.font)?[FONT_TAG+d.font]:[]))],status:st,date,featured:d.featured,cover:d.cover,img:d.img,meta:d.meta};
-if(d.id)Object.assign(S.posts.find(p=>p.id===d.id),o);else S.posts.push({...o,id:uid(),views:0,likes:0});
-if(o.featured)S.posts.forEach(p=>{if(p.slug!==slug)p.featured=false});save();A.d=null;A.tab='posts';adm();toast(st==='scheduled'?'Scheduled':st==='published'?'Published':'Draft saved')},
+const status=$('[data-post-save-status]');
+d.saving=true;
+const buttons=[...document.querySelectorAll('[data-act=sv]')];
+buttons.forEach(button=>button.disabled=true);
+if(status)status.textContent='Saving…';
+try{
+  const result=await persistEditorPost(d,o);
+  if(A.d!==d)return;
+  A.d=null;A.tab='posts';adm();
+  toast(result.featureError?'Post saved. Previous featured posts could not be cleared.':st==='scheduled'?'Scheduled':st==='published'?'Published':'Draft saved');
+}catch(error){
+  const message='Post could not be saved. '+(error.message||'Please try again.');
+  if(status?.isConnected)status.textContent=message;
+  else toast(message);
+}finally{
+  d.saving=false;
+  buttons.forEach(button=>button.disabled=false);
+}},
 ap(){S.comments.find(c=>c.id===id).ok=true;save();adm()},dc(){ask('Delete this comment?',()=>{S.comments=S.comments.filter(c=>c.id!==id);save();adm()})},
 rc(){const o=S.cats[v];modal(`<p>Rename “${esc(o)}”</p><input id="rn" value="${esc(o)}"><div class="row" style="margin-top:12px"><button class="btn pri" data-act="rcs" data-v="${v}">Save</button><button class="btn" data-act="close">Cancel</button></div>`)},
 rcs(){const n=$('#rn').value.trim(),o=S.cats[v];if(!n)return;S.posts.forEach(p=>{if(p.cat===o)p.cat=n});S.cats[v]=n;save();$('#modal').remove();adm()},
@@ -866,28 +912,28 @@ async function makeProfileAvatar(file){
   if(!/^image\/(?:png|jpeg|webp|gif|avif)$/.test(file.type)||file.size>8*1024*1024)throw Error('Choose a supported image under 8 MB');
   const bitmap=await createImageBitmap(file);
   try{
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=96;
-    const side=Math.min(bitmap.width,bitmap.height);
-    canvas.getContext('2d').drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,96,96);
-    const value=safeAvatar(canvas.toDataURL('image/webp',.78))||safeAvatar(canvas.toDataURL('image/jpeg',.75));
-    if(!value)throw Error('Could not resize the avatar');
-    return value;
+    const canvas=document.createElement('canvas'),side=Math.min(bitmap.width,bitmap.height);
+    for(const maxSize of [320,256,192]){
+      const size=Math.min(side,maxSize);
+      canvas.width=canvas.height=size;
+      canvas.getContext('2d').drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,size,size);
+      for(const quality of [.9,.78,.64]){
+        const value=safeAvatar(canvas.toDataURL('image/webp',quality))||safeAvatar(canvas.toDataURL('image/jpeg',quality));
+        if(value)return value;
+      }
+    }
+    throw Error('Could not resize the avatar');
   }finally{bitmap.close()}
 }
-function viewProfilePhoto(value,form){
-  const content='<h2>'+esc(value.name||'Profile photo')+'</h2><div class="profile-photo-large">'+profileAvatar(value)+'</div>';
-  if(!form){modal(content+'<button class="btn" type="button" data-act="close">Close</button>');return}
-  const preview=form.querySelector('[data-profile-photo]');
-  preview.innerHTML=content;
-  preview.hidden=false;
-  preview.scrollIntoView({block:'nearest'});
+function viewProfilePhoto(value){
+  if($('#modal'))return;
+  const card=modal('<div class="profile-card-photo">'+profileAvatar(value)+'</div><h2>'+esc(value.name)+'</h2><button class="btn" type="button" data-act="close">Close</button>','reader-profile-card');
+  card.querySelector('button').focus();
 }
 function refreshProfilePhoto(form){
   const avatar=form.dataset.avatar||'';
   form.querySelector('[data-profile-preview]').innerHTML=profileAvatar({name:form.elements.username.value,avatar});
   form.querySelector('[data-act=clearavatar]').hidden=!avatar;
-  form.querySelector('[data-act=ownphoto]').disabled=!avatar;
-  form.querySelector('[data-profile-photo]').hidden=true;
 }
 document.addEventListener('change',async e=>{
   if(!e.target.matches('[data-form=reader-profile] input[name=avatar]'))return;
@@ -907,14 +953,14 @@ function showProfile(){
   if($('#modal'))return;
   const value=readProfile(),unlock=value.changed+NAME_INTERVAL,locked=Boolean(value.name&&Date.now()<unlock);
   modal('<h2>Profile</h2><form class="fm" data-form="reader-profile">'+
-    '<button type="button" class="profile-photo-preview" data-profile-preview data-act="ownphoto" aria-label="View your profile photo"'+(value.avatar?'':' disabled')+'>'+profileAvatar(value)+'</button><div data-profile-photo hidden></div>'+
+    '<div class="profile-editor-identity"><span data-profile-preview>'+profileAvatar(value)+'</span><div><strong>'+esc(value.name||'Set up profile')+'</strong><small>Reader profile</small></div></div>'+
     '<label>Username<input name="username" required minlength="2" maxlength="40" autocomplete="nickname" value="'+esc(value.name)+'"'+(locked?' readonly':'')+'></label>'+
     '<p class="meta">'+(locked?'Username can be changed on '+esc(new Date(unlock).toLocaleDateString())+'.':'You can change your username once every seven days.')+'</p>'+
     '<input hidden name="avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif"><div class="row"><button type="button" class="btn avatar-upload" data-act="pickavatar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/></svg> Upload photo</button><button type="button" class="btn bad" data-act="clearavatar"'+(value.avatar?'':' hidden')+'>Remove photo</button></div>'+
-    '<p class="meta" data-profile-status>Your profile is saved in this browser. A photo you attach to a comment is public.</p><div class="row"><button type="submit" class="btn pri">Save profile</button><button class="btn" type="button" data-act="close">Cancel</button></div></form>');
+    '<p class="meta" data-profile-status>Your profile is saved in this browser. A photo you attach to a comment is public.</p><div class="row"><button type="submit" class="btn pri">Save profile</button><button class="btn" type="button" data-act="close">Cancel</button></div></form>','reader-profile-editor');
   const form=$('[data-form=reader-profile]');
   form.dataset.avatar=value.avatar;
-  form.elements.username.focus();
+  form.closest('.md').querySelector('[data-act=pickavatar]').focus({preventScroll:true});
 }
 async function saveReaderProfile(form){
   const name=form.elements.username.value.trim(),value=readProfile(),changed=name!==value.name;
