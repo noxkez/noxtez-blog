@@ -338,6 +338,10 @@ footer{padding:var(--s5) 0 var(--s6)}
 .footer-alerts:hover{text-decoration:underline}
 .editor-cover-preview{display:block;max-width:100px;max-height:54px;object-fit:contain;border-radius:6px}
 .deal [data-act=dealshare]{white-space:nowrap}
+.deal-image-empty{display:grid;position:absolute;inset:0;place-items:center;text-align:center;color:var(--mu);padding:12px;font-size:.75rem}
+.deal-image-fields{width:100%}
+.deal-image-fields [hidden]{display:none}
+.deal-admin-image{width:64px;height:48px;object-fit:contain;border:1px solid var(--ln);border-radius:6px}
 </style>
 </head>
 <body>
@@ -345,6 +349,6 @@ footer{padding:var(--s5) 0 var(--s6)}
 <div id="app"></div><div id="toast" hidden></div>
 <noscript>Noxtez needs JavaScript to run.</noscript>
 <script src="supabase.js"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>
