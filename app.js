@@ -912,7 +912,9 @@ function profileAvatar(value){
 }
 function profileButton(full){
   const value=readProfile();
-  return '<button type="button" class="profile-button'+(full?' profile-summary':'')+'" data-act="profile" aria-label="Profile">'+profileAvatar(value)+(full?'<span>'+esc(value.name||'Set up profile')+'</span>':'')+'</button>';
+  const empty=!value.name&&!value.avatar;
+  const avatar=empty?'<span class="profile-avatar" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="3.25"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg></span>':profileAvatar(value);
+  return '<button type="button" class="profile-button'+(full?' profile-summary':'')+(empty?' profile-empty':'')+'" data-act="profile" aria-label="Profile">'+avatar+(full&&value.name?'<span>'+esc(value.name)+'</span>':'')+'</button>';
 }
 async function makeProfileAvatar(file){
   if(!/^image\/(?:png|jpeg|webp|gif|avif)$/.test(file.type)||file.size>8*1024*1024)throw Error('Choose a supported image under 8 MB');
