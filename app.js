@@ -561,6 +561,20 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,k=f.d
 if(k==='login'){const b=f.querySelector('button');b.disabled=true;sb.auth.signInWithPassword({email:f.elements.e.value.trim(),password:f.elements.p.value}).then(async({error})=>{if(error){b.disabled=false;return toast('Wrong email or password')}if(!(await mfaGate())){b.disabled=false;return}if(!(await isAdmin())){await sb.auth.signOut();b.disabled=false;return toast('This account is not an admin')}ADMIN=true;await loadAll();SNAP=snapOf();adm()})}
 if(k==='mfa'){const b=f.querySelector('button');b.disabled=true;(async()=>{try{const fl=await dbq(sb.auth.mfa.listFactors()),fac=(fl.totp||[]).find(x=>x.status==='verified');const {error}=await sb.auth.mfa.challengeAndVerify({factorId:fac.id,code:f.elements.c.value.trim()});if(error){b.disabled=false;return toast('That code did not work')}if(!(await isAdmin())){await sb.auth.signOut();return toast('This account is not an admin')}ADMIN=true;await loadAll();SNAP=snapOf();adm()}catch(e){b.disabled=false;toast('Could not verify the code')}})()}
 if(k==='mfaenroll'){(async()=>{const {error}=await sb.auth.mfa.challengeAndVerify({factorId:f.dataset.fid,code:f.elements.c.value.trim()});if(error)return toast('That code did not work');toast('Two-step login is on');loadMfa()})()}
+if(k==='dealimageurl'){
+  const deal=S.deals.find(item=>item.id===f.dataset.id);
+  const url=httpUrl(v('url'));
+  if(!deal||!url||url.protocol!=='https:')return toast('Enter a direct HTTPS image URL');
+  const button=f.querySelector('[type=submit]');button.disabled=true;
+  const ticket=beginDealImage(deal,'Checking image address…');
+  checkDirectDealImage(url.href).then(()=>{
+    if(!currentDealImage(deal,ticket)||!f.isConnected)return;
+    url.hash='noxtez-manual-image';
+    deal.img=url.href;save();updateDealImage(deal,'Image saved from the direct URL');
+    f.closest('#modal')?.remove();
+  }).catch(()=>{if(currentDealImage(deal,ticket)){updateDealImage(deal,'The image URL did not load');if(f.isConnected)toast('That address did not load an image')}})
+  .finally(()=>button.disabled=false);
+}
 if(k==='editorlink'){
   const url=httpUrl(v('url'));if(!url)return toast('Add a full http or https URL');
   const label=v('label');
@@ -625,6 +639,10 @@ mute(){CS.sound=!CS.sound;const v=document.querySelectorAll('.sl')[CS.i]?.queryS
 tr(){const b=document.getElementById('rp-'+id);if(!b)return;b.hidden=!b.hidden;el.setAttribute('aria-expanded',String(!b.hidden));const n=Number(el.dataset.count);el.textContent=(b.hidden?'View ':'Hide ')+n+' repl'+(n>1?'ies':'y')},
 vrm(){S.ads.find(a=>a.id===id).video='';save();adm()},
 dlfind(){const d=S.deals.find(x=>x.id===id);dealMeta(id,d&&d.link,true)},
+dlimageurl(){
+  const deal=S.deals.find(item=>item.id===id);if(!deal)return;
+  modal(`<h2>Use image URL</h2><form class="fm" data-form="dealimageurl" data-id="${esc(id)}"><label>Direct product image address<input name="url" type="url" placeholder="https://…" required></label><p class="meta">Use the address of the photo itself, rather than the product page.</p><div class="row"><button type="submit" class="btn pri">Save image</button><button type="button" class="btn" data-act="close">Cancel</button></div></form>`);
+},
 reply(){const c=S.comments.find(x=>x.id===id),box=document.getElementById('rf-'+id);if(!c||!box)return;
   if(box.firstChild){box.replaceChildren();return}
   box.innerHTML=commentForm(c.post,c);
@@ -809,7 +827,7 @@ function showDealSave(deal,message=dealSaveState(deal)){
 }
 async function upVideo(file){if(file.size>50*1024*1024)throw new Error('big');const ext=file.type==='video/webm'?'webm':'mp4',name=crypto.randomUUID()+'.'+ext;const {error}=await sb.storage.from('videos').upload(name,file,{contentType:file.type||'video/mp4',cacheControl:'31536000'});if(error)throw error;return sb.storage.from('videos').getPublicUrl(name).data.publicUrl}
 const dealImageTimers=new Map(),dealImageEdits=new Map(),dealImageRequests=new Map();
-let dealImageObserver;
+let previewBackendAvailable=true,dealPreviewCooldown=0;
 function dealPicture(deal){
   const image=httpUrl(deal.img);
   return '<div class="dimg" data-deal-picture="'+esc(deal.id)+'">'+
@@ -821,6 +839,7 @@ function dealImageFields(deal){
     '<img alt="" class="deal-admin-image" '+(image?'src="'+esc(image.href)+'"':'hidden')+'>'+
     '<label class="btn sm editor-upload"><span data-upload-label>'+(image?'Replace image':'Upload product image')+'</span><input type="file" accept="image/*" data-dfile="'+id+'" hidden></label>'+
     '<button type="button" class="btn sm" data-act="dlfind" data-id="'+id+'">Find image from link</button>'+
+    '<button type="button" class="btn sm" data-act="dlimageurl" data-id="'+id+'">Use image URL</button>'+
     '<button type="button" class="btn sm" data-act="dlrm" data-id="'+id+'" '+(image?'':'hidden')+'>Remove image</button></div>'+
     '<p class="meta" role="status" data-deal-image-status>Paste a product link to look for its image automatically.</p></div>';
 }
@@ -843,13 +862,38 @@ function beginDealImage(deal,message){
 const currentDealImage=(deal,ticket)=>S.deals.includes(deal)&&dealImageEdits.get(deal.id)===ticket;
 function importedDealImage(value){
   const url=httpUrl(value);
-  return !!url&&(url.hash==='#noxtez-product-preview'||!url.href.startsWith(SB_URL+'/storage/v1/object/public/media/'));
+  return !!url&&url.hash!=='#noxtez-manual-image'&&(url.hash==='#noxtez-product-preview'||!url.href.startsWith(SB_URL+'/storage/v1/object/public/media/'));
 }
 function cachedDealImage(key){
   try{
     const record=JSON.parse(sessionStorage.getItem(key)||'null');
     return record&&record.expires>Date.now()?record:null;
   }catch(e){return null}
+}
+function checkDirectDealImage(url){
+  return new Promise((resolve,reject)=>{
+    const image=new Image();
+    const done=callback=>{clearTimeout(timer);image.onload=null;image.onerror=null;callback()};
+    const timer=setTimeout(()=>done(reject),8000);
+    image.referrerPolicy='no-referrer';
+    image.onload=()=>done(resolve);
+    image.onerror=()=>done(reject);
+    image.src=url;
+  });
+}
+async function configuredDealPreview(product,signal){
+  if(!previewBackendAvailable)return null;
+  const {data}=await sb.auth.getSession();
+  const token=data?.session?.access_token;
+  if(!token)return null;
+  const response=await fetch(SB_URL+'/functions/v1/deal-image-preview',{
+    method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+token},
+    body:JSON.stringify({url:product.href}),signal
+  });
+  const payload=await response.json().catch(()=>null);
+  if(response.status===404||payload?.issue==='not-configured'){previewBackendAvailable=false;return null}
+  if(response.ok&&payload&&'issue' in payload)return payload;
+  return {url:null,issue:payload?.issue||'http-'+response.status};
 }
 const dealPreviewQueue=[];
 let activeDealPreviews=0;
@@ -888,23 +932,29 @@ function findDealImage(link,force=false){
   const product=dealLink(link);
   if(!product)return Promise.resolve({url:null,issue:'invalid'});
   product.hash='';
-  const key='noxtez:deal-preview-v2:'+product.href;
-  if(!force){
-    const cached=cachedDealImage(key);
-    if(cached)return Promise.resolve(cached);
-  }
+  const key='noxtez:deal-preview-v3:'+product.href;
+  const cached=cachedDealImage(key);
+  if(cached&&(!force||cached.issue==='ERATE'||cached.issue==='http-429'))return Promise.resolve(cached);
   if(dealImageRequests.has(key))return dealImageRequests.get(key);
+  if(Date.now()<dealPreviewCooldown)return Promise.resolve({url:null,issue:'ERATE'});
   const result=new Promise(finish=>{
     dealPreviewQueue.push({finish,run:async()=>{
-      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),22000);
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),28000);
       let preview;
       try{
-        preview=await requestDealPreview(product,true,controller.signal);
-        if(preview.issue==='http-400'||preview.issue==='EBADDATA'||preview.issue==='EINVALIDDATA'){
-          preview=await requestDealPreview(product,false,controller.signal);
+        let backend;
+        if(Date.now()<dealPreviewCooldown)return {url:null,issue:'ERATE'};
+        try{backend=await configuredDealPreview(product,controller.signal)}catch(e){if(controller.signal.aborted)throw e}
+        if(backend)preview=backend;
+        else{
+          preview=await requestDealPreview(product,true,controller.signal);
+          if(preview.issue==='http-400'||preview.issue==='EBADDATA'||preview.issue==='EINVALIDDATA'){
+            preview=await requestDealPreview(product,false,controller.signal);
+          }
         }
       }catch(e){preview={url:null,issue:controller.signal.aborted?'timeout':'network'}}
       finally{clearTimeout(timeout)}
+      if(['ERATE','http-429'].includes(preview.issue))dealPreviewCooldown=Date.now()+120000;
       try{sessionStorage.setItem(key,JSON.stringify({...preview,expires:Date.now()+(preview.url?86400000:120000)}))}catch(e){}
       return preview;
     }});
@@ -918,7 +968,7 @@ function dealImageStatus(issue){
     return 'The preview request was blocked or needs authenticated access. You can upload a product image.';
   }
   if(['ERATE','ECONCURRENCY','http-429'].includes(issue)){
-    return 'The preview service reached its lookup limit. Try again later or upload an image.';
+    return 'The preview provider is rate-limited. Use an image URL or upload a photo to save the deal now.';
   }
   if(['timeout','ETIMEOUT','EBRWSRTIMEOUT','EUNREACHABLE'].includes(issue)){
     return 'The store did not respond in time. Retry or upload a product image.';
@@ -946,40 +996,14 @@ async function dealMeta(id,link,force=false){
   }
 }
 function initDealImages(){
-  dealImageObserver?.disconnect();
-  const loadPicture=async picture=>{
-    const deal=S.deals.find(item=>item.id===picture.dataset.dealPicture);
-    if(!deal||picture.dataset.checked)return;
-    picture.dataset.checked='yes';
-    const old=picture.querySelector('img');
-    const {url}=await findDealImage(deal.link);
-    if(!url||!picture.isConnected||url===old?.src)return;
-    const img=new Image();
-    img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';
-    img.onload=()=>{if(picture.isConnected)picture.replaceChildren(img)};
-    img.src=url;
-  };
-  if('IntersectionObserver' in window){
-    dealImageObserver=new IntersectionObserver((entries,observer)=>{
-      for(const entry of entries)if(entry.isIntersecting){
-        observer.unobserve(entry.target);
-        loadPicture(entry.target);
-      }
-    },{rootMargin:'100px'});
-  }
-  document.querySelectorAll('[data-deal-picture]').forEach(picture=>{
-    if(picture.dataset.checked)return;
-    const image=picture.querySelector('img');
-    const recover=()=>{
-      const empty=document.createElement('span');empty.className='deal-image-empty';empty.textContent='Product image unavailable';
-      picture.replaceChildren(empty);
-      loadPicture(picture);
+  document.querySelectorAll('[data-deal-picture] img').forEach(image=>{
+    const hideBroken=()=>{
+      const empty=document.createElement('span');
+      empty.className='deal-image-empty';empty.textContent='Product image unavailable';
+      image.replaceWith(empty);
     };
-    if(image){
-      if(image.complete&&!image.naturalWidth)recover();
-      else if(!image.dataset.dealBound){image.dataset.dealBound='yes';image.addEventListener('error',recover,{once:true})}
-    }else if(dealImageObserver)dealImageObserver.observe(picture);
-    else loadPicture(picture);
+    if(image.complete&&!image.naturalWidth)hideBroken();
+    else if(!image.dataset.dealBound){image.dataset.dealBound='yes';image.addEventListener('error',hideBroken,{once:true})}
   });
 }
 
