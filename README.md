@@ -25,3 +25,10 @@ A fast, installable publishing site. Pages are plain files; posts, comments, ads
 - New articles work immediately for visitors. They get their own static page (for search engines) at the next rebuild.
 - Rebuild now: Cloudflare -> your project -> Deployments -> Retry/Deploy, or GitHub -> Actions -> Rebuild Noxtez on Cloudflare -> Run workflow.
 - Analytics rows can be cleared with `select prune_events(180);` in the Supabase SQL editor (keeps 180 days).
+
+## Deal image previews
+Visitors load the stored image URL directly. Automatic preview lookups run only in Admin.
+
+For authenticated retailer previews, deploy `supabase/functions/deal-image-preview/index.ts` as the `deal-image-preview` Edge Function of the site's Supabase project. Keep JWT verification enabled. The function checks the session and the existing `is_admin()` RPC before requesting a preview. In **Edge Functions → Secrets**, save a Microlink API key under `MICROLINK_API_KEY`. For a different site origin, set `DEAL_PREVIEW_ORIGIN` to its HTTPS origin (host without a path). Keep provider keys out of public files and Git history.
+
+Until this function is deployed and configured, Admin uses the public preview endpoint. If any retailer or plan prevents extraction, **Use image URL** and **Upload product image** are independent alternatives.
