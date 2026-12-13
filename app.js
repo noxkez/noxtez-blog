@@ -25,7 +25,16 @@ async function loadPublic(){const [s,c,a,p,pg,dl]=await Promise.all([dbq(sb.from
 if(s)S.set=fromSet(s);S.cats=c.map(x=>x.name);S.ads=a.map(fromAd);S.posts=p.map(fromPost);S.pages=pg.map(fromPage);S.deals=dl.map(fromDeal)}
 async function loadAll(){const [s,c,a,p,m,pg,dl]=await Promise.all([dbq(sb.from('settings').select('*').eq('id',1).maybeSingle()),dbq(sb.from('categories').select('name').order('created_at')),dbq(sb.from('ads').select('*').order('created_at')),dbq(sb.from('posts').select('*').order('published_at',{ascending:false}).limit(1000)),dbq(sb.from('comments').select('*').order('created_at',{ascending:false}).limit(2000)),dbq(sb.from('pages').select('*').order('created_at')).catch(()=>[]),dbq(sb.from('deals').select('*').order('created_at',{ascending:false})).catch(()=>[])]);
 if(s)S.set=fromSet(s);S.cats=c.map(x=>x.name);S.ads=a.map(fromAd);S.posts=p.map(fromPost);S.comments=m.map(fromCom);S.pages=pg.map(fromPage);S.deals=dl.map(fromDeal)}
-async function fetchPost(slug){try{const d=await dbq(sb.from('posts').select('*').eq('slug',slug).maybeSingle());if(!d)return null;const p=fromPost(d),i=S.posts.findIndex(x=>x.id===p.id);if(i<0)S.posts.push(p);else Object.assign(S.posts[i],p);return S.posts.find(x=>x.id===p.id)}catch(e){return null}}
+async function fetchPost(slug){
+  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),8000);
+  try{
+    const d=await dbq(sb.from('posts').select('*').eq('slug',slug).abortSignal(controller.signal).maybeSingle());
+    if(!d)return null;
+    const p=fromPost(d), index=S.posts.findIndex(x=>x.id===p.id);
+    if(index<0)S.posts.push(p);else S.posts[index]=p;
+    return p;
+  }finally{clearTimeout(timer)}
+}
 async function loadComments(id){try{const d=await dbq(sb.from('comments').select('*').eq('post_id',id).order('created_at'));S.comments=S.comments.filter(c=>c.post!==id).concat(d.map(fromCom))}catch(e){}}
 const isAdmin=async()=>{try{return(await dbq(sb.rpc('is_admin')))===true}catch(e){return false}};
 const snapOf=()=>({posts:Object.fromEntries(S.posts.map(p=>[p.id,JSON.stringify(toPost(p))])),ads:Object.fromEntries(S.ads.map(a=>[a.id,JSON.stringify(toAd(a))])),com:Object.fromEntries(S.comments.map(c=>[c.id,c.ok])),pages:Object.fromEntries(S.pages.map(p=>[p.id,JSON.stringify(toPage(p))])),deals:Object.fromEntries(S.deals.map(d=>[d.id,JSON.stringify(toDeal(d))])),cats:[...S.cats],set:JSON.stringify(toSet())});
@@ -53,16 +62,24 @@ function ld(o){let e=document.getElementById('ld');if(!e){e=document.createEleme
 const admin=()=>ADMIN?adm():loginView();
 function loginView(){app.innerHTML=head()+`<main class="wrap"><div class="art" style="max-width:420px;margin:0 auto"><h1>Admin</h1><form class="fm" data-form="login"><label>Email<input name="e" type="email" required autocomplete="username"></label><label>Password<input name="p" type="password" required autocomplete="current-password"></label><button class="btn pri">Sign in</button></form></div></main>`+foot();sb.auth.getSession().then(({data})=>{if(data&&data.session)mfaGate()})}
 function privacy(){app.innerHTML=head()+`<main class="wrap"><div class="art"><h1>Privacy Policy</h1><div class="prose"><p>This policy explains how ${esc(S.set.title)} handles information.</p><p><b>Comments.</b> If you leave a comment we store the name and message you submit. We do not ask for your email address.</p><p><b>Advertising and cookies.</b> We may show ads from Google AdSense and from sponsors. Google and its partners use cookies to show ads based on your visits to this and other websites. You can manage personalised ads at <a href="https://adssettings.google.com" target="_blank" rel="noopener">adssettings.google.com</a>.</p><p><b>Visit statistics.</b> We count visits with a random anonymous ID kept in your browser, together with the page, how long you read, where you came from and your approximate country (looked up from your IP address by a third-party service, which we do not store). We do not collect your name or email for statistics, and we respect your browser's Do Not Track setting.</p><p><b>Your device.</b> Your browser stores your likes and saved posts on your own device.</p><p><b>Hosting.</b> Our hosting providers may keep standard server logs, such as IP address and browser type, for security.</p></div></div>${adHtml('bottom')}</main>`+foot()}
-async function boot(){if(!app.hasAttribute('data-pre'))app.innerHTML=head()+foot();
+async function boot(){
+  if('serviceWorker' in navigator)navigator.serviceWorker.register(BASE+'/sw.js').catch(()=>{});
+  const initialPath=routePath();
+  if(initialPath.startsWith('/post/')){
+    const slug=initialPath.slice(6);
+    const result=fetchPost(slug).then(post=>({post}),error=>({error}));
+    prefetchedArticle={slug,result};
+    if(!app.hasAttribute('data-pre'))articleLoading();
+  }else if(!app.hasAttribute('data-pre'))app.innerHTML=head()+foot();
 const init=(async()=>{const {data:{session}}=await sb.auth.getSession();if(session&&await isAdmin())ADMIN=true;await(ADMIN?loadAll():loadPublic());SNAP=snapOf()})(),t0=Date.now();
 await Promise.race([init.catch(()=>{}),new Promise(r=>setTimeout(r,6000))]);
-route();init.then(()=>{if(Date.now()-t0>=6000)route()},()=>toast('Could not load the site'));
-if(S.set.adsense&&!ADMIN)loadG().catch(()=>{});if('serviceWorker' in navigator)navigator.serviceWorker.register(BASE+'/sw.js').catch(()=>{})}
+route();init.then(()=>{if(Date.now()-t0>=6000&&!routePath().startsWith('/post/'))route()},()=>toast('Could not load the site'));
+if(S.set.adsense&&!ADMIN)loadG().catch(()=>{})}
 const lk=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'[]');localStorage.setItem(k,JSON.stringify(v))}catch(e){return[]}};
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2200)}
 function modal(h){const o=document.createElement('div');o.className='ov';o.id='modal';o.innerHTML=`<div class="md" role="dialog">${h}</div>`;o.onclick=e=>{if(e.target===o)o.remove()};document.body.appendChild(o)}
 let ASK;function ask(msg,fn,label){ASK=fn;modal(`<p>${esc(msg)}</p><div class="row"><button class="btn bad" data-act="yes">${label||'Delete'}</button><button class="btn" data-act="close">Cancel</button></div>`)}
-const inl=s=>s.replace(/!\[(.*?)\]\((https?:[^\s)]+|data:[^\s)]+)\)/g,'<img src="$2" alt="$1">').replace(/\[(.*?)\]\((https?:[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/`(.+?)`/g,'<code>$1</code>');
+const inl=s=>s.replace(/!\[(.*?)\]\((https?:[^\s)]+|data:[^\s)]+)\)/g,'<img src="$2" alt="$1" loading="lazy" decoding="async">').replace(/\[(.*?)\]\((https?:[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/`(.+?)`/g,'<code>$1</code>');
 function md0(t){return esc(t).split(/\n{2,}/).map(b=>{b=b.trim();if(!b)return'';if(/^#{1,3} /.test(b)){const n=b.match(/^#+/)[0].length+1;return`<h${n}>${inl(b.replace(/^#+ /,''))}</h${n}>`}
 if(/^\[\[deal:[a-z0-9-]+\]\]$/.test(b))return dealCard(b.slice(7,-2));if(/^```/.test(b))return`<pre><code>${b.replace(/^```\n?|\n?```$/g,'')}</code></pre>`;if(/^&gt; /.test(b))return`<blockquote>${inl(b.replace(/^&gt; ?/gm,''))}</blockquote>`;
 if(/^[-*] /.test(b))return`<ul>${b.split('\n').map(l=>`<li>${inl(l.replace(/^[-*] /,''))}</li>`).join('')}</ul>`;if(/^\d+\. /.test(b))return`<ol>${b.split('\n').map(l=>`<li>${inl(l.replace(/^\d+\. /,''))}</li>`).join('')}</ol>`;
@@ -81,23 +98,38 @@ fb:SV('M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.
 x:SV('M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z',1),
 li:SV('M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z',1)};
 const ib=(a,v,id,l,ic,c)=>`<button type="button" class="btn ib ${c||''}" data-act="${a}"${v?` data-v="${v}"`:''}${id?` data-id="${id}"`:''} aria-label="${l}" title="${l}">${IC[ic]}</button>`;
-let installPrompt;
-addEventListener('beforeinstallprompt', e=>{e.preventDefault();installPrompt=e});
-addEventListener('appinstalled', ()=>{installPrompt=null});
+let installPrompt, appInstalled=false;
+const appMode=matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)');
+const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const canOfferInstall=()=>!appInstalled&&!appMode.matches&&!navigator.standalone&&(installPrompt||appleMobile);
+function refreshInstall(){document.querySelectorAll('[data-act=install]').forEach(button=>button.hidden=!canOfferInstall())}
+addEventListener('beforeinstallprompt', event=>{
+  event.preventDefault();
+  appInstalled=false;
+  installPrompt=event;
+  refreshInstall();
+});
+addEventListener('appinstalled', ()=>{appInstalled=true;installPrompt=null;refreshInstall()});
+appMode.addEventListener?.('change',refreshInstall);
 async function installApp(){
-  if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)return toast('Noxtez is already open as an app');
+  if(!canOfferInstall())return;
   if(installPrompt){
     const prompt=installPrompt;
-    installPrompt=null;
-    try{await prompt.prompt();return}catch(e){}
+    try{
+      await prompt.prompt();
+      const choice=await prompt.userChoice;
+      if(choice?.outcome==='accepted')appInstalled=true;
+    }catch(e){toast('Use the browser menu to install Noxtez')}
+    if(installPrompt===prompt)installPrompt=null;
+    refreshInstall();
+    return;
   }
-  const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  modal(`<h2>Install Noxtez</h2><p>${appleMobile?'Open the Share menu and choose Add to Home Screen.':'Open your browser menu and look for Install app or Add to Home Screen. In Safari on Mac, choose File → Add to Dock.'}</p><button type="button" class="btn" data-act="close">Done</button>`);
+  modal(`<h2>Install Noxtez</h2><p>Open the Share menu and tap Add to Home Screen.</p><button type="button" class="btn" data-act="close">Done</button>`);
 }
-function head(s){return`<header class="top"><div class="wrap"><button class="logo" data-act="nav" data-v="home">${wm(S.set.title)}</button><nav><button data-act="install" aria-label="Install app" title="Install app">${IC.dl}</button>${S.deals.some(live)?'<button data-act="nav" data-v="deals">Deals</button>':''}<button data-act="nav" data-v="about">About</button><button data-act="theme" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button></nav></div>${s?`<div class="wrap sr"><input id="q" type="search" placeholder="Search posts" aria-label="Search posts" value="${esc(H.q)}"></div>`:''}</header>`}
+function head(s){return`<header class="top"><div class="wrap"><button class="logo" data-act="nav" data-v="home">${wm(S.set.title)}</button><nav><button data-act="install" ${canOfferInstall()?'':'hidden'} aria-label="Install app" title="Install app">${IC.dl}</button>${S.deals.some(live)?'<button data-act="nav" data-v="deals">Deals</button>':''}<button data-act="nav" data-v="about">About</button><button data-act="theme" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button></nav></div>${s?`<div class="wrap sr"><input id="q" type="search" placeholder="Search posts" aria-label="Search posts" value="${esc(H.q)}"></div>`:''}</header>`}
 const foot=()=>`<footer><div class="wrap"><span data-act="secret">©</span> ${new Date().getFullYear()} ${esc(S.set.title)} · Written by ${esc(S.set.author)} · <button type="button" class="logo" style="font-size:inherit;font-weight:400;color:inherit" data-act="nav" data-v="privacy">Privacy</button>${footLinks()}</div></footer>`;
 function card(p){return`<article class="card" data-go="${p.slug}"><div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div><div class="meta" style="margin-top:12px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span></div><h3><a class="tl" href="${BASE}/post/${p.slug}/">${esc(p.title)}</a></h3><p>${esc(p.excerpt)}</p></article>`}
-function adHtml(slot,cls){const L=S.ads.filter(a=>a.slot===slot&&a.on&&(a.type==='google'?a.unit&&S.set.adsense:(a.title||a.img)));if(!L.length)return S.set.ph===false?'':`<div class="ad ${cls||''}" style="cursor:default"><small>Advertisement</small><b>Your ad here</b><span class="meta" style="justify-content:center">This spot is free. Add an ad in Admin → Ads.</span></div>`;const a=L[Math.floor(Math.random()*L.length)];if(a.type==='google')return`<div class="ad ${cls||''}" data-adid="${a.id}" data-slot="${slot}" style="cursor:default"><small>Advertisement</small><ins class="adsbygoogle" style="display:block" data-ad-client="${esc(S.set.adsense)}" data-ad-slot="${esc(a.unit)}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>`;return`<button type="button" class="ad ${cls||''}" data-ad="${a.id}" data-slot="${slot}"><small>Advertisement</small>${a.img?`<img src="${a.img}" alt="${esc(a.title)}">`:''}<b>${esc(a.title)}</b><span class="meta" style="justify-content:center">${esc(a.text)}</span></button>`}
+function adHtml(slot,cls){const L=S.ads.filter(a=>a.slot===slot&&a.on&&(a.type==='google'?slot!=='carousel'&&/^\d+$/.test(a.unit)&&/^ca-pub-\d+$/.test(S.set.adsense):(a.title||a.img)));if(!L.length)return S.set.ph===false?'':`<div class="ad ${cls||''}" style="cursor:default"><small>Advertisement</small><b>Your ad here</b><span class="meta" style="justify-content:center">This spot is free. Add an ad in Admin → Ads.</span></div>`;const a=L[Math.floor(Math.random()*L.length)];if(a.type==='google')return`<div class="ad google-ad ${cls||''}" data-adid="${a.id}" data-slot="${slot}" style="cursor:default"><small>Advertisement</small><ins class="adsbygoogle" style="display:block" data-ad-client="${esc(S.set.adsense)}" data-ad-slot="${esc(a.unit)}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>`;return`<button type="button" class="ad ${cls||''}" data-ad="${a.id}" data-slot="${slot}"><small>Advertisement</small>${a.img?`<img src="${a.img}" alt="${esc(a.title)}">`:''}<b>${esc(a.title)}</b><span class="meta" style="justify-content:center">${esc(a.text)}</span></button>`}
 let GS;const loadG=()=>GS=GS||new Promise((ok,no)=>{if(!S.set.adsense)return no();const s=document.createElement('script');s.async=true;s.crossOrigin='anonymous';s.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+encodeURIComponent(S.set.adsense);s.onload=ok;s.onerror=no;document.head.appendChild(s)});
 function initG(){const mn=document.querySelector('main');if(mn){mn.id='main';mn.tabIndex=-1}trackAds();const n=[...document.querySelectorAll('ins.adsbygoogle:not([data-d])')];if(!n.length)return;n.forEach(i=>i.dataset.d=1);loadG().then(()=>n.forEach(()=>{try{(window.adsbygoogle=window.adsbygoogle||[]).push({})}catch(e){}}),()=>n.forEach(i=>i.closest('.ad')?.remove()))}
 function slides(){const v=vis().slice(0,8).map(p=>({t:'p',p}));S.ads.filter(a=>a.slot==='carousel'&&a.on&&a.type!=='google'&&(a.title||a.img||a.video)).forEach((a,i)=>v.splice(Math.min(v.length,2+i*3),0,{t:'a',a}));for(let i=v.length-1;i>0;i--){
@@ -115,25 +147,57 @@ function chips(){const c=$('#chips');if(!c)return;c.innerHTML=`<button class="ch
 function list(){const sv=lk('fieldnotes:saved'),q=H.q.toLowerCase();let v=vis().filter(p=>(!H.cat||p.cat===H.cat)&&(!H.tag||p.tags.includes(H.tag))&&(!H.saved||sv.includes(p.id))&&(!q||(p.title+' '+p.excerpt+' '+(p.body||'')+' '+p.tags.join(' ')).toLowerCase().includes(q)));
 v.sort((a,b)=>H.sort==='old'?a.date-b.date:H.sort==='pop'?b.views-a.views:H.sort==='like'?b.likes-a.likes:b.date-a.date);
 $('#list').innerHTML=v.length?`<div class="grid">${v.slice(0,H.n).map((p,i,a)=>card(p)+(((((i+1)%3===0)||(a.length<=3&&i===0&&a.length>1))&&i<a.length-1)?adHtml('feed','span'):'')).join('')}</div>${v.length>H.n?'<p style="text-align:center;margin-top:30px"><button class="btn" data-act="more">Load more</button></p>':''}`:`<div class="empty"><h3>No posts found</h3><p>Try another search or clear the filters.</p></div>`;initG()}
-async function post(slug){const isPreview=A.preview;let p=S.posts.find(x=>x.slug===slug);if(!p||p.body===undefined){
-  const path=location.pathname;
-  if(!app.hasAttribute('data-pre')){
-    app.innerHTML=head()+`<main class="wrap"><div class="art article-skeleton" role="status"><span class="vh">Loading article</span><div></div><div></div><div></div></div></main>`+foot();
-    scrollTo(0,0);
-  }
-  p=(await fetchPost(slug))||p;
-  if(location.pathname!==path)return;
+let articleRequest=0,prefetchedArticle;
+function articleLoading(){
+  app.innerHTML=head()+`<main class="wrap"><div class="art reading article-skeleton" role="status"><span class="vh">Loading article</span><div></div><div></div><div></div></div></main>`+foot();
 }
-if(p&&!(vis().includes(p)||isPreview))p=null;
-if(!p){app.innerHTML=head()+`<main class="wrap empty"><h2>Post not found</h2><button class="btn back" data-act="nav" data-v="home">Back to all posts</button></main>`+foot();return}
-await loadComments(p.id);if(decodeURIComponent(location.pathname)!==BASE+'/post/'+slug)return;
+function routePath(){
+  const pathname=location.pathname;
+  const raw=BASE&&(pathname===BASE||pathname.startsWith(BASE+'/'))?pathname.slice(BASE.length):pathname;
+  let path=raw;
+  try{path=decodeURIComponent(raw)}catch(e){}
+  return path.replace(/\/index\.html$/, '').replace(/\/+$/, '')||'/';
+}
+async function post(slug){
+  const request=++articleRequest, expected='/post/'+slug, isPreview=A.preview;
+  const isCurrent=()=>request===articleRequest&&routePath()===expected;
+  let p=S.posts.find(x=>x.slug===slug&&x.body!=null);
+  const fallback=(title,body)=>head()+`<main class="wrap"><div class="art reading"><h1>${title}</h1>${body}<p><button class="btn" data-act="nav" data-v="home">All posts</button></p></div></main>`+foot();
+  if(!p){
+    if(!app.hasAttribute('data-pre'))articleLoading();
+    scrollTo(0,0);
+    try{
+      if(prefetchedArticle?.slug===slug){
+        const pending=prefetchedArticle.result;
+        prefetchedArticle=null;
+        const {post,error}=await pending;
+        if(error)throw error;
+        p=post;
+        if(p&&!S.posts.some(item=>item.id===p.id))S.posts.push(p);
+      }else p=await fetchPost(slug);
+    }catch(e){
+      if(isCurrent()&&!app.hasAttribute('data-pre'))app.innerHTML=fallback('Could not load this post','<p>Check your connection and try again.</p><button class="btn pri" data-act="postretry">Try again</button>');
+      return;
+    }
+  }
+  if(!isCurrent())return;
+  if(p){const index=S.posts.findIndex(item=>item.id===p.id);if(index>=0)S.posts[index]=p}
+  if(!p||!(p.status==='published'||(p.status==='scheduled'&&p.date<=Date.now())||isPreview)){
+    app.removeAttribute('data-pre');
+    app.innerHTML=fallback('Post not found','');
+    return;
+  }
+  app.removeAttribute('data-pre');
 if(!ADMIN)try{const s=JSON.parse(sessionStorage.getItem('v')||'[]');if(!s.includes(p.id)){s.push(p.id);sessionStorage.setItem('v',JSON.stringify(s));p.views++;sb.rpc('add_view',{p_id:p.id}).then(()=>{})}}catch(e){}
 const liked=lk('fieldnotes:liked').includes(p.id),sv=lk('fieldnotes:saved').includes(p.id),rel=vis().filter(x=>x.id!==p.id&&(x.cat===p.cat||x.tags.some(t=>p.tags.includes(t)))).slice(0,3);
 seo(p.title+' — '+S.set.title,(p.meta||p.excerpt||'').slice(0,160),p.img);ld({'@context':'https://schema.org','@type':'BlogPosting',headline:p.title,description:(p.meta||p.excerpt||'').slice(0,160),image:p.img?[p.img]:undefined,datePublished:new Date(p.date).toISOString(),author:{'@type':'Person',name:S.set.author},publisher:{'@type':'Organization',name:S.set.title,logo:S.set.logo?{'@type':'ImageObject',url:S.set.logo}:undefined},mainEntityOfPage:location.origin+location.pathname.replace(/\/?$/,'/'),keywords:(p.tags||[]).join(', ')});
-app.innerHTML=`<div id="prog"></div>`+head()+`<main class="wrap"><article class="art"><button class="btn back sm" data-act="nav" data-v="home">← All posts</button><div class="meta" style="margin-top:14px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span><span>${p.views} views</span></div><h1>${esc(p.title)}</h1><div class="meta">By ${esc(S.set.author)}</div><div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div><div class="prose">${md(p.body)}</div>${adHtml('article')}<div style="margin-top:24px">${p.tags.map(t=>`<span class="tag" data-act="tag" data-v="${esc(t)}">#${esc(t)}</span>`).join('')}</div>
+app.innerHTML=`<div id="prog"></div>`+head()+`<main class="wrap"><article class="art reading"><button class="btn back sm" data-act="nav" data-v="home">← All posts</button><div class="meta" style="margin-top:14px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span><span>${p.views} views</span></div><h1>${esc(p.title)}</h1><div class="meta">By ${esc(S.set.author)}</div><div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div><div class="prose">${md(p.body)}</div>${adHtml('article')}<div style="margin-top:24px">${p.tags.map(t=>`<span class="tag" data-act="tag" data-v="${esc(t)}">#${esc(t)}</span>`).join('')}</div>
 <div class="acts"><button type="button" class="btn ${liked?'pri':''}" data-act="like" data-id="${p.id}" aria-label="Like">${IC.heart}<span>${p.likes}</span></button>${ib('save','',p.id,'Save for later','mark',sv?'pri':'')}${ib('copy','','','Copy link','link')}${navigator.share?ib('sh','native',p.id,'Share','share'):''}${ib('sh','wa',p.id,'Share on WhatsApp','wa','wa')}${ib('sh','tg',p.id,'Share on Telegram','tg','tg')}${ib('sh','fb',p.id,'Share on Facebook','fb','fb')}${ib('sh','x',p.id,'Share on X','x')}${ib('sh','li',p.id,'Share on LinkedIn','li','li')}</div>
-<section id="comments">${commentSection(p)}</section>
-</article>${rel.length?`<h3>Keep reading</h3><div class="grid">${rel.map(card).join('')}</div>`:''}${adHtml('bottom')}</main>`+foot();scrollTo(0,0);pv({post_id:p.id});readStart(p.id);initG()}
+<section id="comments" class="discussion">${commentSection(p)}</section>
+</article>${rel.length?`<h3>Keep reading</h3><div class="grid">${rel.map(card).join('')}</div>`:''}${adHtml('bottom')}</main>`+foot();scrollTo(0,0);pv({post_id:p.id});readStart(p.id);initG();loadComments(p.id).then(()=>{
+  const section=$('#comments');
+  if(isCurrent()&&section)renderThreads(section,p);
+})}
 function about(){app.innerHTML=head()+`<main class="wrap"><div class="art"><h1>About</h1><div class="cover" style="background:${cov({cover:0})};aspect-ratio:21/9"></div><div class="prose"><p><b>${esc(S.set.author)}</b></p><p>${esc(S.set.bio)}</p><p>${esc(S.set.tagline)}</p></div></div></main>`+foot()}
 /* ADMIN */
 const pend=()=>S.comments.filter(c=>!c.ok).length;
@@ -156,11 +220,11 @@ ${A.prev?`<div class="panel prose">${md(d.body)||'Nothing to preview yet.'}</div
 <label class="row"><input type="checkbox" style="width:auto" data-f="featured" ${d.featured?'checked':''}> Feature on home page</label></div>`}
 function coms(){const L=[...S.comments].sort((a,b)=>b.date-a.date);return`<h2>Comments</h2><div class="panel">${L.map(c=>`<div class="cm"><b>${esc(c.name)}</b> on ${esc(S.posts.find(p=>p.id===c.post)?.title||'deleted post')} · <span class="st ${c.ok?'published':''}">${c.ok?'approved':'pending'}</span><div>${esc(c.text)}</div><div class="row" style="margin-top:8px">${c.ok?'':`<button class="btn sm" data-act="ap" data-id="${c.id}">Approve</button>`}<button class="btn sm bad" data-act="dc" data-id="${c.id}">Delete</button></div></div>`).join('')||'<p class="empty">No comments yet.</p>'}</div>`}
 function cats(){return`<h2>Categories</h2><form class="row" data-form="cat"><input name="c" required placeholder="New category" style="max-width:260px"><button class="btn pri">Add</button></form><div class="panel" style="margin-top:14px">${S.cats.map((c,i)=>`<div class="row cm" style="justify-content:space-between"><span><b>${esc(c)}</b> <span class="meta" style="display:inline">${S.posts.filter(p=>p.cat===c).length} posts</span></span><span class="row"><button class="btn sm" data-act="rc" data-v="${i}">Rename</button><button class="btn sm bad" data-act="dcat" data-v="${i}">Delete</button></span></div>`).join('')}</div>`}
-function ads(){const sl=[['carousel','Carousel slide'],['feed','Between posts'],['article','Under each post'],['bottom','Page bottom (home, posts and About)']];return`<div class="row" style="justify-content:space-between"><h2>Ads</h2><span class="row"><button class="btn pri" data-act="adadd">Add ad</button></span></div><p class="meta">Every ad is labelled “Advertisement”. Carousel ads slide with the posts, feed ads appear between posts, and article ads appear under each post. Links must start with https://</p>${S.ads.map(a=>`<div class="panel fm" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><label class="row"><input type="checkbox" style="width:auto" data-af="on" data-id="${a.id}" ${a.on?'checked':''}> Show this ad</label><button class="btn sm bad" data-act="addel" data-id="${a.id}">Delete</button></div><label>Placement<select data-af="slot" data-id="${a.id}" style="width:100%">${sl.map(([k,l])=>`<option value="${k}" ${a.slot===k?'selected':''}>${l}</option>`).join('')}</select></label><label>Type<select data-af="type" data-id="${a.id}" style="width:100%"><option value="own" ${a.type!=='google'?'selected':''}>Own sponsor ad</option><option value="google" ${a.type==='google'?'selected':''}>Google AdSense unit</option></select></label>${a.type==='google'?`<label>AdSense ad unit ID (numbers only)<input data-af="unit" data-id="${a.id}" value="${esc(a.unit||'')}" placeholder="1234567890"></label><p class="meta">Also needs your publisher ID in Settings. Works only when the site runs on your own domain, and never in the carousel.</p>`:''}<div class="fm" style="margin:0;display:${a.type==='google'?'none':'grid'}"><label>Headline<input data-af="title" data-id="${a.id}" value="${esc(a.title)}"></label><label>Text<input data-af="text" data-id="${a.id}" value="${esc(a.text)}"></label><label>Link<input data-af="link" data-id="${a.id}" value="${esc(a.link)}" placeholder="https://"></label><div class="row"><label class="btn sm" style="cursor:pointer">${a.img?'Replace image':'Upload banner image'}<input type="file" accept="image/*" data-aup="${a.id}" hidden></label>${a.img?`<button class="btn sm" data-act="adrm" data-id="${a.id}">Remove image</button>`:''}</div>${a.slot==='carousel'?`<div class="row"><label class="btn sm" style="cursor:pointer">${a.video?'Replace video':'Upload video'}<input type="file" accept="video/mp4,video/webm" data-vup="${a.id}" hidden></label>${a.video?`<button class="btn sm" data-act="vrm" data-id="${a.id}">Remove video</button>`:''}<small class="meta">MP4 or WebM, up to 50 MB. Short clips load fastest.</small></div><label>Slide label (leave empty for none)<input data-af="label" data-id="${a.id}" value="${esc(a.label==null?'Advertisement':a.label)}"></label>`:''}</div></div>`).join('')||'<p class="empty">No ads yet. Add one.</p>'}`}
+function ads(){const sl=[['carousel','Carousel slide'],['feed','Between posts'],['article','Under each post'],['bottom','Page bottom (home, posts and About)']];return`<div class="row" style="justify-content:space-between"><h2>Ads</h2><span class="row"><button class="btn pri" data-act="adadd">Add ad</button></span></div><p class="meta">Every ad is labelled “Advertisement”. Use a responsive Google display unit in the feed, under articles or at the page bottom. Carousel slides are for sponsors and affiliate ads. Carousel ads slide with the posts, feed ads appear between posts, and article ads appear under each post. Links must start with https://</p>${S.ads.map(a=>`<div class="panel fm" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><label class="row"><input type="checkbox" style="width:auto" data-af="on" data-id="${a.id}" ${a.on?'checked':''}> Show this ad</label><button class="btn sm bad" data-act="addel" data-id="${a.id}">Delete</button></div><label>Placement<select data-af="slot" data-id="${a.id}" style="width:100%">${sl.map(([k,l])=>`<option value="${k}" ${a.slot===k?'selected':''}>${l}</option>`).join('')}</select></label><label>Type<select data-af="type" data-id="${a.id}" style="width:100%"><option value="own" ${a.type!=='google'?'selected':''}>Own sponsor ad</option><option value="google" ${a.type==='google'?'selected':''}>Google AdSense unit</option></select></label>${a.type==='google'?`<label>AdSense ad unit ID (numbers only)<input data-af="unit" data-id="${a.id}" value="${esc(a.unit||'')}" placeholder="1234567890"></label><p class="meta">Also needs your publisher ID in Settings. Works only when the site runs on your own domain, and never in the carousel.</p>`:''}<div class="fm" style="margin:0;display:${a.type==='google'?'none':'grid'}"><label>Headline<input data-af="title" data-id="${a.id}" value="${esc(a.title)}"></label><label>Text<input data-af="text" data-id="${a.id}" value="${esc(a.text)}"></label><label>Link<input data-af="link" data-id="${a.id}" value="${esc(a.link)}" placeholder="https://"></label><div class="row"><label class="btn sm" style="cursor:pointer">${a.img?'Replace image':'Upload banner image'}<input type="file" accept="image/*" data-aup="${a.id}" hidden></label>${a.img?`<button class="btn sm" data-act="adrm" data-id="${a.id}">Remove image</button>`:''}</div>${a.slot==='carousel'?`<div class="row"><label class="btn sm" style="cursor:pointer">${a.video?'Replace video':'Upload video'}<input type="file" accept="video/mp4,video/webm" data-vup="${a.id}" hidden></label>${a.video?`<button class="btn sm" data-act="vrm" data-id="${a.id}">Remove video</button>`:''}<small class="meta">MP4 or WebM, up to 50 MB. Short clips load fastest.</small></div><label>Slide label (leave empty for none)<input data-af="label" data-id="${a.id}" value="${esc(a.label==null?'Advertisement':a.label)}"></label>`:''}</div></div>`).join('')||'<p class="empty">No ads yet. Add one.</p>'}`}
 function sets(){const s=S.set;setTimeout(loadMfa,0);return`<h2>Settings</h2><div class="panel fm"><label>Site title<input data-s="title" value="${esc(s.title)}"></label><label>Tagline<input data-s="tagline" value="${esc(s.tagline)}"></label><label>Author name<input data-s="author" value="${esc(s.author)}"></label><label>Author bio<textarea data-s="bio" rows="3">${esc(s.bio)}</textarea></label><label>Currency symbol (used in Revenue)<input data-s="currency" value="${esc(s.currency||'$')}" maxlength="4"></label><label>Google AdSense publisher ID<input data-s="adsense" value="${esc(s.adsense||'')}" placeholder="ca-pub-1234567890123456"></label><label class="row"><input type="checkbox" style="width:auto" data-s="ph" ${s.ph===false?'':'checked'}> Show “Your ad here” in empty ad spots</label></div>
 <div class="panel fm" id="mfa" style="margin-top:14px"><label>Two-step login</label><p class="meta">Loading…</p></div><div class="panel fm" style="margin-top:14px"><label>App logo</label><div class="row">${s.logo?`<img src="${esc(s.logo)}" alt="Logo" style="height:44px;border-radius:8px;background:var(--ac2);padding:4px">`:'<span class="meta">No logo yet. The site name shows as text.</span>'}<label class="btn sm" style="cursor:pointer">Upload app logo<input type="file" accept="image/*" data-lup hidden></label>${s.logo?'<button class="btn sm" data-act="lrm">Remove logo</button>':''}</div><p class="meta">Used as the browser tab icon and the picture shown when your site is shared. For the icon on phones where the app is installed, send the logo file to Claude so the install icons can be rebuilt.</p></div><div class="panel row" style="margin-top:14px"><button class="btn" data-act="logout">Sign out</button></div><p class="meta">Everything you change here is saved to your database.</p>`}
 /* ROUTER */
-let CS={};function route(){clearInterval(CS.t);readEnd();ADSEEN.clear();let h=decodeURIComponent(location.pathname);if(BASE&&h.startsWith(BASE))h=h.slice(BASE.length);h=h.replace(/\/index\.html$/,'').replace(/\/+$/,'')||'/';seo(S.set.tagline?S.set.title+' — '+S.set.tagline.slice(0,60):S.set.title,S.set.tagline||'',null);ld({'@context':'https://schema.org','@type':'WebSite',name:S.set.title,url:location.origin+BASE+'/',description:S.set.tagline||''});applyLogo();
+let CS={};function route(){clearInterval(CS.t);readEnd();ADSEEN.clear();const h=routePath();if(!h.startsWith('/post/')){articleRequest++;app.removeAttribute('data-pre')}seo(S.set.tagline?S.set.title+' — '+S.set.tagline.slice(0,60):S.set.title,S.set.tagline||'',null);ld({'@context':'https://schema.org','@type':'WebSite',name:S.set.title,url:location.origin+BASE+'/',description:S.set.tagline||''});applyLogo();
 const pg=S.pages.find(p=>'/'+p.slug===h&&(p.pub||ADMIN));if(h==='/admin')admin();else if(pg)pageView(pg);else if(h==='/about')about();else if(h==='/privacy')privacy();else if(h==='/deals')dealsView();else if(h.startsWith('/post/'))post(h.slice(6));else home();A.preview=false;if(h!=='/admin'&&!h.startsWith('/post/'))pv({});initG()}
 addEventListener('popstate',route);
 addEventListener('scroll',()=>{const b=$('#prog');if(b){const m=document.documentElement.scrollHeight-innerHeight;b.style.width=(m>0?scrollY/m*100:0)+'%'}});
@@ -185,12 +249,33 @@ if(k==='login'){const b=f.querySelector('button');b.disabled=true;sb.auth.signIn
 if(k==='mfa'){const b=f.querySelector('button');b.disabled=true;(async()=>{try{const fl=await dbq(sb.auth.mfa.listFactors()),fac=(fl.totp||[]).find(x=>x.status==='verified');const {error}=await sb.auth.mfa.challengeAndVerify({factorId:fac.id,code:f.elements.c.value.trim()});if(error){b.disabled=false;return toast('That code did not work')}if(!(await isAdmin())){await sb.auth.signOut();return toast('This account is not an admin')}ADMIN=true;await loadAll();SNAP=snapOf();adm()}catch(e){b.disabled=false;toast('Could not verify the code')}})()}
 if(k==='mfaenroll'){(async()=>{const {error}=await sb.auth.mfa.challengeAndVerify({factorId:f.dataset.fid,code:f.elements.c.value.trim()});if(error)return toast('That code did not work');toast('Two-step login is on');loadMfa()})()}
 if(k==='rev'){const row={kind:f.elements.kind.value,day:f.elements.day.value,amount:+f.elements.amount.value,conversions:+f.elements.conv.value||0,post_id:f.elements.post.value||null,ad_id:f.elements.ad.value||null,note:f.elements.note.value.trim()};Promise.resolve(sb.from('revenue').insert(row)).then(({error})=>{if(error)return toast('Could not save: '+error.message);toast('Entry added');f.reset();loadRev()})}
-if(k==='cm'){const b=f.querySelector('button'),id=f.dataset.id,row={post_id:id,name:v('n'),body:v('t')};if(f.dataset.parent){row.parent_id=f.dataset.parent;H.open=f.dataset.parent}b.disabled=true;Promise.resolve(sb.from('comments').insert(row)).then(async({error})=>{b.disabled=false;if(error)return toast('Could not post your comment');f.reset();await loadComments(id);const p=S.posts.find(x=>x.id===id);const comments=$('#comments');if(comments&&p&&f.isConnected)comments.innerHTML=commentSection(p);toast('Comment posted')})}
+if(k==='cm'){
+  const b=f.querySelector('[type=submit]'),id=f.dataset.id,row={post_id:id,name:v('n'),body:v('t')};
+  if(!row.name||!row.body)return;
+  if(f.dataset.parent)row.parent_id=f.dataset.parent;
+  b.disabled=true;
+  Promise.resolve(sb.from('comments').insert(row)).then(async({error})=>{
+    if(error)throw error;
+    try{localStorage.setItem('noxtez:comment-name',row.name)}catch(e){}
+    toast('Comment submitted');
+    if(!f.isConnected)return;
+    const section=f.closest('#comments');
+    if(row.parent_id)H.open=row.parent_id;
+    else{f.reset();f.querySelector('[name=n]').value=row.name;f.querySelector('.compose-fields').hidden=true}
+    const reply=f.closest('.reply-editor');
+    if(reply)reply.replaceChildren();
+    await loadComments(id);
+    const p=S.posts.find(x=>x.id===id);
+    if(section.isConnected&&p)renderThreads(section,p);
+  }).catch(()=>toast('Could not post your comment')).finally(()=>b.disabled=false);
+}
 if(k==='cat'){const c=v('c');if(S.cats.includes(c))return toast('That category already exists');S.cats.push(c);save();adm()}});
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){e.preventDefault();go('/post/'+g.dataset.go);return}
 const ad=e.target.closest('[data-ad]');if(ad){const a=S.ads.find(x=>x.id===ad.dataset.ad);track('ad_click',{ref_id:ad.dataset.ad,slot:ad.dataset.slot||'carousel'});flush();if(a&&/^https?:\/\//.test(a.link))window.open(a.link,'_blank','noopener');return}
 const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,v=el.dataset.v,id=el.dataset.id,P=()=>S.posts.find(p=>p.id===id);
 const X={
+postretry(){route()},
+commentcancel(){const form=el.closest('form');const reply=form.closest('.reply-editor');if(reply){reply.replaceChildren();return}form.reset();form.querySelector('.compose-fields').hidden=true;form.querySelector('textarea').blur()},
 nav(){if(v==='home'){Object.assign(H,{q:'',cat:'',tag:'',saved:false,n:6});if(location.pathname===BASE+'/'){home();scrollTo(0,0);return}}go(v==='home'?'/':'/'+v)},
 secret(){window.sn=(window.sn||0)+1;clearTimeout(window.st);window.st=setTimeout(()=>window.sn=0,2000);if(window.sn>=5){window.sn=0;go('/admin')}},
 cd(){slide(+v);play()},
@@ -206,10 +291,14 @@ async mfaon(){const box=document.getElementById('mfa');try{const old=((await dbq
 mfaoff(){ask('Turn off two-step login?',async()=>{const {error}=await sb.auth.mfa.unenroll({factorId:id});toast(error?'Could not turn it off':'Two-step login is off');loadMfa()},'Turn off')},
 async install(){await installApp()},
 mute(){CS.sound=!CS.sound;const v=document.querySelectorAll('.sl')[CS.i]?.querySelector('video');if(v){v.muted=!CS.sound;v.play().catch(()=>{CS.sound=false;v.muted=true;muteUI()})}muteUI()},
-tr(){const b=document.getElementById('rp-'+id);if(!b)return;b.hidden=!b.hidden;el.setAttribute('aria-expanded',String(!b.hidden));const n=b.querySelectorAll('.cmt').length;el.textContent=(b.hidden?'View ':'Hide ')+n+' repl'+(n>1?'ies':'y')},
+tr(){const b=document.getElementById('rp-'+id);if(!b)return;b.hidden=!b.hidden;el.setAttribute('aria-expanded',String(!b.hidden));const n=Number(el.dataset.count);el.textContent=(b.hidden?'View ':'Hide ')+n+' repl'+(n>1?'ies':'y')},
 vrm(){S.ads.find(a=>a.id===id).video='';save();adm()},
 dlfind(){const d=S.deals.find(x=>x.id===id);dealMeta(id,d&&d.link,true)},
-reply(){const c=S.comments.find(x=>x.id===id),box=document.getElementById('rf-'+id);if(!c||!box)return;if(box.innerHTML){box.innerHTML='';return}box.innerHTML=`<form class="fm" data-form="cm" data-id="${c.post}" data-parent="${c.parent||c.id}" style="margin:10px 0 0"><input name="n" required maxlength="40" placeholder="Your name"><textarea name="t" required rows="2" maxlength="800" placeholder="Reply to ${esc(c.name)}"></textarea><div><button class="btn pri sm">Send reply</button></div></form>`},
+reply(){const c=S.comments.find(x=>x.id===id),box=document.getElementById('rf-'+id);if(!c||!box)return;
+  if(box.firstChild){box.replaceChildren();return}
+  box.innerHTML=commentForm(c.post,c);
+  box.querySelector('textarea').focus();
+},
 deal(){const d=S.deals.find(x=>x.id===id);if(!d)return;track('deal_click',{ref_id:id});flush();sb.rpc('add_click',{p_id:id}).then(()=>{});if(/^https?:\/\//.test(d.link))window.open(d.link,'_blank','noopener,noreferrer')},
 dealcat(){H.dcat=v;dealsView()},
 pgadd(){S.pages.push({id:uid(),title:'New page',slug:'new-page-'+Math.random().toString(36).slice(2,5),body:'',foot:true,pub:true});save();adm()},
@@ -279,10 +368,43 @@ return`<div class="row" style="justify-content:space-between"><h2>Deals (affilia
 
 /* ===== replies, video slides, auto product image ===== */
 const avc=n=>PAL[[...String(n)].reduce((t,c)=>t+c.charCodeAt(0),0)%6][0];
-function commentSection(p){return `<h3>Comments (${cmts(p.id).length})</h3><details class="comment-compose"><summary>Add a comment</summary><form class="fm comment-form" data-form="cm" data-id="${p.id}"><input name="n" required maxlength="40" placeholder="Your name" aria-label="Your name"><textarea name="t" required rows="2" maxlength="800" placeholder="Add a comment…" aria-label="Comment"></textarea><div><button class="btn pri sm">Post comment</button></div></form></details>${threads(p)}`}
-function threads(p){const L=cmts(p.id);if(!L.length)return'<p class="meta">No comments yet. Be the first to share a thought.</p>';
-const one=(c,sub)=>`<div class="cmt${sub?' sub':''}"><div class="av" style="background:${avc(c.name)}">${esc((c.name||'?').trim().charAt(0).toUpperCase())}</div><div class="cb2"><div class="who"><b>${esc(c.name)}</b><span class="meta">${fmt(c.date)}</span></div><p>${esc(c.text)}</p><button type="button" class="rp" data-act="reply" data-id="${c.id}">Reply</button><div id="rf-${c.id}"></div></div></div>`;
-return L.filter(c=>!c.parent).map(c=>{const k=L.filter(x=>x.parent===c.id);return`<div class="thread">${one(c)}${k.length?`<button type="button" class="rp thread-toggle" aria-expanded="${H.open===c.id}" aria-controls="rp-${c.id}" data-act="tr" data-id="${c.id}">${H.open===c.id?'Hide':'View'} ${k.length} repl${k.length>1?'ies':'y'}</button><div class="replies" id="rp-${c.id}" ${H.open===c.id?'':'hidden'}>${k.map(x=>one(x,true)).join('')}</div>`:''}</div>`}).join('')}
+function commentForm(postId,reply){
+  let name='';
+  try{name=localStorage.getItem('noxtez:comment-name')||''}catch(e){}
+  return `<form class="comment-editor" data-form="cm" data-id="${postId}" ${reply?`data-parent="${reply.parent||reply.id}"`:''}>
+    ${reply?'':'<span class="comment-avatar compose-avatar" aria-hidden="true">+</span>'}
+    <div class="compose-body"><textarea name="t" rows="1" required maxlength="800" placeholder="${reply?`Reply to ${esc(reply.name)}…`:'Add a comment…'}" aria-label="${reply?'Reply':'Comment'}"></textarea>
+    <div class="compose-fields" ${reply?'':'hidden'}><input name="n" required maxlength="40" autocomplete="nickname" placeholder="Your name" aria-label="Your name" value="${esc(name)}"><div class="compose-actions"><button type="button" class="comment-action" data-act="commentcancel">Cancel</button><button type="submit" class="btn pri sm">${reply?'Reply':'Comment'}</button></div></div></div>
+  </form>`;
+}
+document.addEventListener('focusin', e=>{
+  if(e.target.matches('.comment-editor textarea'))e.target.closest('form').querySelector('.compose-fields').hidden=false;
+});
+function commentSection(p){return `<h2>Comments <span data-comment-count>${cmts(p.id).length}</span></h2>${commentForm(p.id)}<div data-comment-threads>${threads(p)}</div>`}
+function renderThreads(section,p){
+  section.querySelector('[data-comment-count]').textContent=cmts(p.id).length;
+  const container=section.querySelector('[data-comment-threads]');
+  if(!container.querySelector('form'))container.innerHTML=threads(p);
+}
+function threads(p){
+  const comments=cmts(p.id), byId=new Set(comments.map(c=>c.id)), replies=new Map();
+  const roots=[];
+  for(const c of comments){
+    if(!c.parent||!byId.has(c.parent)){roots.push(c);continue}
+    if(!replies.has(c.parent))replies.set(c.parent,[]);
+    replies.get(c.parent).push(c);
+  }
+  function thread(c,depth=0){
+    const children=replies.get(c.id)||[], open=H.open===c.id||depth>0;
+    const initial=esc((c.name||'?').trim().charAt(0).toUpperCase());
+    return `<div class="thread ${depth?'thread-sub':''}"><div class="comment-entry">
+      <span class="comment-avatar" style="background:${avc(c.name)}" aria-hidden="true">${initial}</span>
+      <div class="comment-content"><div class="comment-by"><b>${esc(c.name)}</b><span>${fmt(c.date)}</span></div>
+      <p>${esc(c.text)}</p><button type="button" class="comment-action" data-act="reply" data-id="${c.id}">Reply</button><div class="reply-editor" id="rf-${c.id}"></div></div>
+    </div>${children.length&&depth<8?`<div class="thread-branch"><button type="button" class="comment-action thread-toggle" aria-expanded="${open}" aria-controls="rp-${c.id}" data-act="tr" data-id="${c.id}" data-count="${children.length}">${open?'Hide':'View'} ${children.length} repl${children.length===1?'y':'ies'}</button><div class="thread-children" id="rp-${c.id}" ${open?'':'hidden'}>${children.map(x=>thread(x,depth+1)).join('')}</div></div>`:''}</div>`;
+  }
+  return roots.length?roots.reverse().map(c=>thread(c)).join(''):'<p class="comment-empty">No comments yet.</p>';
+}
 const live=d=>d.on&&/^https?:\/\//.test(d.link||'');
 addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.target.matches('.deal[data-act]'))e.target.click()});
 async function upVideo(file){if(file.size>50*1024*1024)throw new Error('big');const ext=file.type==='video/webm'?'webm':'mp4',name=crypto.randomUUID()+'.'+ext;const {error}=await sb.storage.from('videos').upload(name,file,{contentType:file.type||'video/mp4',cacheControl:'31536000'});if(error)throw error;return sb.storage.from('videos').getPublicUrl(name).data.publicUrl}
@@ -328,7 +450,7 @@ const rpm=x=>N(x.pv)?N(x.rev_ads)/N(x.pv)*1000:0,rev=x=>N(x.rev_ads)+N(x.rev_aff
 const mc=(l,v,t,sub)=>`<div class="mc"><span class="ml">${l}</span><b>${v}</b>${t||''}${sub?`<small>${sub}</small>`:''}</div>`;
 const rn=(()=>{try{return new Intl.DisplayNames(['en'],{type:'region'})}catch(e){return null}})(),cn=x=>{try{return rn?rn.of(x):x}catch(e){return x}};
 const mxd=Math.max(1,...r.daily.map(d=>N(d.pv))),est=q=>N(c.rev_ads)*(N(q.views)/Math.max(1,N(c.pv)))+N(q.direct);
-const tbl=(h,rows,empty)=>rows.length?`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(x=>`<tr>${x.map(y=>`<td>${y}</td>`).join('')}</tr>`).join('')}</table>`:`<p class="meta">${empty}</p>`;
+const tbl=(h,rows,empty)=>rows.length?`<div class="report-scroll" role="region" aria-label="Report table" tabindex="0"><table><thead><tr>${h.map(x=>`<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(x=>`<tr>${x.map(y=>`<td>${y}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:`<p class="meta">${empty}</p>`;
 box.innerHTML=`<div class="mxg">${mc('Unique visitors',nf(c.uv),tr(c.uv,p.uv),`Today ${nf(r.today.uv)} · Month ${nf(r.month.uv)}`)}${mc('Page views',nf(c.pv),tr(c.pv,p.pv),`Today ${nf(r.today.pv)} · Month ${nf(r.month.pv)}`)}${mc('Returning visitors',nf(c.returning),tr(c.returning,p.returning),`${pct(c.returning,c.uv)}% of visitors`)}${mc('Avg reading time',dur(c.avg_read),tr(c.avg_read,p.avg_read))}${mc('Ad slots shown',nf(c.ad_imp),tr(c.ad_imp,p.ad_imp))}${mc('Viewable ad impressions',nf(c.ad_view),tr(c.ad_view,p.ad_view),`${pct(c.ad_view,c.ad_imp)}% viewable`)}${mc('Ad revenue',money(c.rev_ads),tr(c.rev_ads,p.rev_ads))}${mc('Page RPM',money(rpm(c)),tr(rpm(c),rpm(p)),'per 1,000 views')}${mc('Affiliate conversions',nf(c.aff_conv),tr(c.aff_conv,p.aff_conv),`${nf(c.deal_click)} deal clicks`)}${mc('Affiliate revenue',money(c.rev_aff),tr(c.rev_aff,p.rev_aff))}${mc('Revenue per article',money(r.posts.length?rev(c)/r.posts.length:0),'',`${r.posts.length} articles read`)}${mc('Sponsor clicks',nf(c.ad_click),tr(c.ad_click,p.ad_click),`CTR ${N(c.ad_imp)?(N(c.ad_click)/N(c.ad_imp)*100).toFixed(2):'0.00'}%`)}</div>
 <div class="panel" style="margin:12px 0"><span class="ml">Page views per day (last ${r.days} days)</span><div class="spark">${r.daily.map(d=>`<i style="height:${Math.max(3,N(d.pv)/mxd*100)}%" title="${String(d.d).slice(0,10)}: ${nf(d.pv)} views, ${nf(d.uv)} visitors"></i>`).join('')}</div></div>
 <div class="two"><div class="panel tw"><span class="ml">Visitor countries</span>${tbl(['Country','Visitors'],r.countries.map(x=>[esc(cn(x.c)),nf(x.n)]),'No country data yet.')}</div><div class="panel tw"><span class="ml">Traffic sources</span>${tbl(['Source','Visits'],r.sources.map(x=>[esc(x.s),nf(x.n)]),'No visits yet.')}</div></div>
