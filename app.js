@@ -18,8 +18,22 @@ const toPost=p=>({id:p.id,title:p.title,slug:p.slug,excerpt:p.excerpt,body:p.bod
 const fromAd=r=>({id:r.id,slot:r.slot,type:r.kind,title:r.title,text:r.blurb,link:r.link,img:r.image_url||'',unit:r.unit,on:r.active,cover:parseInt(r.id.slice(0,2),16)%6,video:r.video_url,label:r.label});
 const toAd=a=>{const o={id:a.id,slot:a.slot,kind:a.type==='google'?'google':'own',title:a.title||'',blurb:a.text||'',link:a.link||'',image_url:a.img||null,unit:a.unit||'',active:!!a.on};if(a.video!==undefined)o.video_url=a.video||null;if(a.label!==undefined)o.label=a.label==null?'Advertisement':a.label;return o};
 const fromCom=r=>({id:r.id,post:r.post_id,name:r.name,text:r.body,date:new Date(r.created_at).getTime(),ok:r.approved,parent:r.parent_id||null});
-const toSet=()=>{const o={title:S.set.title,tagline:S.set.tagline,author:S.set.author,bio:S.set.bio,adsense:S.set.adsense||'',moderate:!!S.set.moderate,placeholders:!!S.set.ph};if(S.set.logo!==undefined)o.logo_url=S.set.logo||null;if(S.set.currency!==undefined)o.currency=S.set.currency||'$';return o};
-const fromSet=r=>{const o={title:r.title,tagline:r.tagline,author:r.author,bio:r.bio,adsense:r.adsense,moderate:r.moderate,ph:r.placeholders};if(r.logo_url!==undefined)o.logo=r.logo_url||'';if(r.currency!==undefined)o.currency=r.currency;return o};
+// Older settings rows store the logo URL directly. Store independent app icons in the same text field.
+function readBranding(value){
+  if(typeof value==='string'&&value.startsWith('{')){
+    try{
+      const {logo,icons}=JSON.parse(value);
+      const valid=[192,512].every(size=>httpUrl(icons?.[size]));
+      return {logo:httpUrl(logo)?.href||'',icons:valid?icons:null};
+    }catch(e){}
+  }
+  return {logo:httpUrl(value)?.href||'',icons:null};
+}
+function saveBranding(settings){
+  return settings.icons?JSON.stringify({logo:settings.logo||'',icons:settings.icons}):settings.logo||null;
+}
+const toSet=()=>{const o={title:S.set.title,tagline:S.set.tagline,author:S.set.author,bio:S.set.bio,adsense:S.set.adsense||'',moderate:!!S.set.moderate,placeholders:!!S.set.ph};if(S.set.logo!==undefined||S.set.icons)o.logo_url=saveBranding(S.set);if(S.set.currency!==undefined)o.currency=S.set.currency||'$';return o};
+const fromSet=r=>{const o={title:r.title,tagline:r.tagline,author:r.author,bio:r.bio,adsense:r.adsense,moderate:r.moderate,ph:r.placeholders};if(r.logo_url!==undefined)Object.assign(o,readBranding(r.logo_url));if(r.currency!==undefined)o.currency=r.currency;return o};
 const dbq=async p=>{const {data,error}=await p;if(error)throw error;return data};
 async function loadPublic(){const [s,c,a,p,pg,dl]=await Promise.all([dbq(sb.from('settings').select('*').eq('id',1).maybeSingle()),dbq(sb.from('categories').select('name').order('name')),dbq(sb.from('ads').select('*').eq('active',true)),dbq(sb.from('posts').select(PCOLS).order('published_at',{ascending:false}).limit(200)),dbq(sb.from('pages').select('*').order('created_at')).catch(()=>[]),dbq(sb.from('deals').select('*').eq('active',true).order('created_at',{ascending:false})).catch(()=>[])]);
 if(s)S.set=fromSet(s);S.cats=c.map(x=>x.name);S.ads=a.map(fromAd);S.posts=p.map(fromPost);S.pages=pg.map(fromPage);S.deals=dl.map(fromDeal);
@@ -60,6 +74,24 @@ if(W.set!==N.set)await dbq(sb.from('settings').update(toSet()).eq('id',1));
 SNAP=N}
 async function upImg(file){const im=await createImageBitmap(file),k=Math.min(1,1400/im.width),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const blob=await new Promise(r=>c.toBlob(r,'image/webp',.82)),name=crypto.randomUUID()+'.webp';const {error}=await sb.storage.from('media').upload(name,blob,{contentType:'image/webp',cacheControl:'31536000'});if(error)throw error;return sb.storage.from('media').getPublicUrl(name).data.publicUrl}
 const go=p=>{if(location.pathname!==BASE+p){history.pushState({},'',BASE+p);route()}else scrollTo(0,0)};
+async function uploadAppIcons(file){
+  const bitmap=await createImageBitmap(file),bucket=sb.storage.from('media'),prefix='app-icon-'+crypto.randomUUID();
+  try{
+    const icons=await Promise.all([192,512].map(async size=>{
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+      const ctx=canvas.getContext('2d'),scale=size/Math.max(bitmap.width,bitmap.height);
+      const width=bitmap.width*scale,height=bitmap.height*scale;
+      ctx.drawImage(bitmap,(size-width)/2,(size-height)/2,width,height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+      if(!blob)throw Error('Could not resize image');
+      const key=prefix+'-'+size+'.png';
+      const {error}=await bucket.upload(key,blob,{contentType:'image/png',cacheControl:'31536000'});
+      if(error)throw error;
+      return [size,bucket.getPublicUrl(key).data.publicUrl];
+    }));
+    return Object.fromEntries(icons);
+  }finally{bitmap.close()}
+}
 function seo(t,d,img){document.title=t;const set=(sel,attr,val,mk)=>{let m=document.querySelector(sel);if(!m){m=document.createElement(mk[0]);m.setAttribute(mk[1],mk[2]);document.head.appendChild(m)}m.setAttribute(attr,val)};
 set('meta[name=description]','content',d,['meta','name','description']);set('meta[property="og:title"]','content',t,['meta','property','og:title']);set('meta[property="og:description"]','content',d,['meta','property','og:description']);set('meta[property="og:image"]','content',img||S.set.logo||location.origin+BASE+'/icon-512.png',['meta','property','og:image']);set('link[rel=canonical]','href',location.origin+location.pathname.replace(/\/?$/,'/'),['link','rel','canonical']);set('meta[property="og:url"]','content',location.origin+location.pathname.replace(/\/?$/,'/'),['meta','property','og:url']);set('meta[name="twitter:card"]','content','summary_large_image',['meta','name','twitter:card']);set('meta[name="twitter:title"]','content',t,['meta','name','twitter:title']);set('meta[name="twitter:description"]','content',d,['meta','name','twitter:description']);set('meta[name="twitter:image"]','content',img||S.set.logo||location.origin+BASE+'/icon-512.png',['meta','name','twitter:image'])}
 function ld(o){let e=document.getElementById('ld');if(!e){e=document.createElement('script');e.type='application/ld+json';e.id='ld';document.head.appendChild(e)}e.textContent=JSON.stringify(o)}
@@ -67,7 +99,10 @@ const admin=()=>ADMIN?adm():loginView();
 function loginView(){app.innerHTML=head()+`<main class="wrap"><div class="art" style="max-width:420px;margin:0 auto"><h1>Admin</h1><form class="fm" data-form="login"><label>Email<input name="e" type="email" required autocomplete="username"></label><label>Password<input name="p" type="password" required autocomplete="current-password"></label><button class="btn pri">Sign in</button></form></div></main>`+foot();sb.auth.getSession().then(({data})=>{if(data&&data.session)mfaGate()})}
 function privacy(){app.innerHTML=head()+`<main class="wrap"><div class="art"><h1>Privacy Policy</h1><div class="prose"><p>This policy explains how ${esc(S.set.title)} handles information.</p><p><b>Comments.</b> If you leave a comment we store the name and message you submit. We do not ask for your email address.</p><p><b>Advertising and cookies.</b> We may show ads from Google AdSense and from sponsors. Google and its partners use cookies to show ads based on your visits to this and other websites. You can manage personalised ads at <a href="https://adssettings.google.com" target="_blank" rel="noopener">adssettings.google.com</a>.</p><p><b>Visit statistics.</b> We count visits with a random anonymous ID kept in your browser, together with the page, how long you read, where you came from and your approximate country (looked up from your IP address by a third-party service, which we do not store). We do not collect your name or email for statistics, and we respect your browser's Do Not Track setting.</p><p><b>Your device.</b> Your browser stores your likes and saved posts on your own device.</p><p><b>Hosting.</b> Our hosting providers may keep standard server logs, such as IP address and browser type, for security.</p></div></div>${adHtml('bottom')}</main>`+foot()}
 async function boot(){
-  if('serviceWorker' in navigator)navigator.serviceWorker.register(BASE+'/sw.js').catch(()=>{});
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register(BASE+'/sw.js').catch(()=>{});
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{manifestBrand='';applyLogo()});
+  }
   const initialPath=routePath();
   if(initialPath.startsWith('/post/')){
     const slug=initialPath.slice(6);
@@ -85,16 +120,71 @@ async function boot(){
 const init=(async()=>{const {data:{session}}=await sb.auth.getSession();if(session&&await isAdmin())ADMIN=true;await(ADMIN?loadAll():loadPublic());SNAP=snapOf()})(),t0=Date.now();
 await Promise.race([init.catch(()=>{}),new Promise(r=>setTimeout(r,6000))]);
 route();init.then(()=>{if(Date.now()-t0>=6000&&!routePath().startsWith('/post/'))route()},()=>toast('Could not load the site'));
-if(S.set.adsense&&!ADMIN)loadG().catch(()=>{})}
+if(S.set.adsense&&!ADMIN)loadG().catch(()=>{});
+  checkPostAlerts();
+  setInterval(checkPostAlerts,30000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkPostAlerts()});
+}
 const lk=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'[]');localStorage.setItem(k,JSON.stringify(v))}catch(e){return[]}};
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2200)}
 function modal(h){const o=document.createElement('div');o.className='ov';o.id='modal';o.innerHTML=`<div class="md" role="dialog">${h}</div>`;o.onclick=e=>{if(e.target===o)o.remove()};document.body.appendChild(o)}
 let ASK;function ask(msg,fn,label){ASK=fn;modal(`<p>${esc(msg)}</p><div class="row"><button class="btn bad" data-act="yes">${label||'Delete'}</button><button class="btn" data-act="close">Cancel</button></div>`)}
-const inl=s=>s.replace(/!\[(.*?)\]\((https?:[^\s)]+|data:[^\s)]+)\)/g,'<img src="$2" alt="$1" loading="lazy" decoding="async">').replace(/\[(.*?)\]\((https?:[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/`(.+?)`/g,'<code>$1</code>');
-function md0(t){return esc(t).split(/\n{2,}/).map(b=>{b=b.trim();if(!b)return'';if(/^#{1,3} /.test(b)){const n=b.match(/^#+/)[0].length+1;return`<h${n}>${inl(b.replace(/^#+ /,''))}</h${n}>`}
-if(/^\[\[deal:[a-z0-9-]+\]\]$/.test(b))return dealCard(b.slice(7,-2));if(/^```/.test(b))return`<pre><code>${b.replace(/^```\n?|\n?```$/g,'')}</code></pre>`;if(/^&gt; /.test(b))return`<blockquote>${inl(b.replace(/^&gt; ?/gm,''))}</blockquote>`;
-if(/^[-*] /.test(b))return`<ul>${b.split('\n').map(l=>`<li>${inl(l.replace(/^[-*] /,''))}</li>`).join('')}</ul>`;if(/^\d+\. /.test(b))return`<ol>${b.split('\n').map(l=>`<li>${inl(l.replace(/^\d+\. /,''))}</li>`).join('')}</ol>`;
-if(/^---$/.test(b))return'<hr>';return`<p>${inl(b).replace(/\n/g,'<br>')}</p>`}).join('')}
+function httpUrl(value){
+  try{const url=new URL(value);return /^https?:$/.test(url.protocol)&&!url.username&&!url.password?url:null}catch(e){return null}
+}
+function linkAnchor(href,label){
+  const url=httpUrl(href);
+  return url?'<a href="'+esc(url.href)+'" target="_blank" rel="noopener">'+esc(label||url.href)+'</a>':esc(label||href);
+}
+function linkCard(card){
+  const url=httpUrl(card.url);
+  if(!url)return '';
+  const image=httpUrl(card.image),video=httpUrl(card.video);
+  const media=video&&/\.(mp4|webm)(?:$|\?)/i.test(video.href)
+    ?'<video controls playsinline preload="none" src="'+esc(video.href)+'"'+(image?' poster="'+esc(image.href)+'"':'')+'></video>'
+    :image?'<img src="'+esc(image.href)+'" alt="" loading="lazy" decoding="async">':'';
+  return '<div class="link-preview">'+media+'<a href="'+esc(url.href)+'" target="_blank" rel="noopener"><small>'+esc(url.hostname)+'</small><strong>'+esc(card.title||url.href)+'</strong>'+(card.description?'<span>'+esc(card.description)+'</span>':'')+'</a></div>';
+}
+function inl(text){
+  const pattern=/(!?)\[([^\]\n]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|\x60([^\x60]+)\x60|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|(https?:\/\/[^\s<>"'\x60]+)/gi;
+  let out='',end=0;
+  for(const token of text.matchAll(pattern)){
+    out+=esc(text.slice(end,token.index));
+    const [raw,img,label,href,code,bold,italic,bare]=token;
+    if(href&&img&&httpUrl(href))out+='<img src="'+esc(href)+'" alt="'+esc(label)+'" loading="lazy" decoding="async">';
+    else if(href)out+=linkAnchor(href,label);
+    else if(code!==undefined)out+='<code>'+esc(code)+'</code>';
+    else if(bold!==undefined)out+='<b>'+inl(bold)+'</b>';
+    else if(italic!==undefined)out+='<i>'+inl(italic)+'</i>';
+    else if(bare){
+      let url=bare.replace(/[.,!?;:]+$/,'');
+      while(url.endsWith(')')&&(url.match(/\)/g)||[]).length>(url.match(/\(/g)||[]).length)url=url.slice(0,-1);
+      out+=linkAnchor(url)+esc(bare.slice(url.length));
+    }
+    end=token.index+raw.length;
+  }
+  return out+esc(text.slice(end));
+}
+function md0(t){
+  const source=String(t??'').replace(/\r\n/g,'\n');
+  return source.split(/(^\x60{3}[^\n]*\n[\s\S]*?^\x60{3}[ \t]*$)/gm).map((chunk,index)=>{
+    if(index%2)return '<pre><code>'+esc(chunk.replace(/^\x60{3}[^\n]*\n|\n\x60{3}\s*$/g,''))+'</code></pre>';
+    return chunk.replace(/\[\]\(https?:\/\/\)(https?:\/\/[^\s]+)/gi,'$1').split(/\n{2,}/).map(block=>{
+      const b=block.trim();
+      if(!b)return '';
+      if(/^\[\[deal:[a-z0-9-]+\]\]$/.test(b))return dealCard(b.slice(7,-2));
+      if(/^\[\[link:[^\]\n]+\]\]$/.test(b)){try{return linkCard(JSON.parse(decodeURIComponent(b.slice(7,-2))))}catch(e){}}
+      if(/^https?:\/\/\S+$/.test(b)&&httpUrl(b))return linkCard({url:b});
+      const title=b.match(/^(#{1,3}) (.+)$/s);
+      if(title){const n=title[1].length+1;return '<h'+n+'>'+inl(title[2])+'</h'+n+'>'}
+      if(/^> /.test(b))return '<blockquote>'+inl(b.replace(/^> ?/gm,'')).replace(/\n/g,'<br>')+'</blockquote>';
+      if(/^[-*] /.test(b))return '<ul>'+b.split('\n').map(l=>'<li>'+inl(l.replace(/^[-*] /,''))+'</li>').join('')+'</ul>';
+      if(/^\d+\. /.test(b))return '<ol>'+b.split('\n').map(l=>'<li>'+inl(l.replace(/^\d+\. /,''))+'</li>').join('')+'</ol>';
+      if(/^---$/.test(b))return '<hr>';
+      return '<p>'+inl(b).replace(/\n/g,'<br>')+'</p>';
+    }).join('');
+  }).join('');
+}
 const rt=p=>p.body!==undefined?Math.max(1,Math.ceil(p.body.trim().split(/\s+/).length/200)):(p.mins||1);
 const vis=()=>S.posts.filter(p=>p.status==='published'||(p.status==='scheduled'&&p.date<=Date.now())).sort((a,b)=>b.date-a.date);
 const cmts=id=>S.comments.filter(c=>c.post===id&&c.ok).sort((a,b)=>a.date-b.date);
@@ -127,6 +217,49 @@ addEventListener('beforeinstallprompt', event=>{
 });
 addEventListener('appinstalled', ()=>{rememberInstallation(true);installPrompt=null;refreshInstall()});
 appMode.addEventListener?.('change',refreshInstall);
+const ALERT_KEY='noxtez:post-alerts';
+function canPostAlerts(){return 'Notification' in window&&'serviceWorker' in navigator}
+function postAlertsEnabled(){
+  try{return canPostAlerts()&&Notification.permission==='granted'&&localStorage.getItem(ALERT_KEY)!==null}catch(e){return false}
+}
+function refreshPostAlerts(){document.querySelectorAll('[data-act=postalerts]').forEach(button=>button.textContent=postAlertsEnabled()?'Turn off post alerts':'Get post alerts')}
+async function publishedPostsForAlerts(){
+  const items=await dbq(sb.from('posts').select('id,title,slug,status,published_at').in('status',['published','scheduled']).order('published_at',{ascending:false}).limit(200));
+  return items.filter(item=>item.status==='published'||Date.parse(item.published_at)<=Date.now());
+}
+let checkingAlerts=false;
+async function checkPostAlerts(){
+  if(checkingAlerts||!postAlertsEnabled())return;
+  checkingAlerts=true;
+  try{
+    const items=await publishedPostsForAlerts();
+    if(!postAlertsEnabled())return;
+    const previous=JSON.parse(localStorage.getItem(ALERT_KEY));
+    const seen=new Set(previous);
+    const worker=await navigator.serviceWorker.getRegistration();
+    if(!worker?.active||!postAlertsEnabled())return;
+    const fresh=items.filter(item=>!seen.has(item.id));
+    for(const post of fresh.slice().reverse()){
+      if(!postAlertsEnabled())return;
+      await worker.showNotification(post.title,{body:'New on '+S.set.title,tag:'noxtez-post-'+post.id,icon:S.set.icons?.[192]||BASE+'/icon-192.png',data:{url:BASE+'/post/'+encodeURIComponent(post.slug)+'/'}});
+      seen.add(post.id);
+      localStorage.setItem(ALERT_KEY,JSON.stringify([...seen].slice(-600)));
+    }
+  }catch(e){}finally{checkingAlerts=false}
+}
+async function togglePostAlerts(){
+  if(!canPostAlerts())return;
+  if(postAlertsEnabled()){
+    localStorage.removeItem(ALERT_KEY);
+    refreshPostAlerts();toast('Post alerts are off');return;
+  }
+  try{
+    if(await Notification.requestPermission()!=='granted')return toast('Allow notifications in your browser to get post alerts');
+    const baseline=await publishedPostsForAlerts();
+    localStorage.setItem(ALERT_KEY,JSON.stringify(baseline.map(post=>post.id)));
+    refreshPostAlerts();toast('Post alerts are on while Noxtez is open');
+  }catch(e){toast('Could not turn on post alerts')}
+}
 async function installApp(){
   if(!canOfferInstall())return;
   if(installPrompt){
@@ -143,8 +276,8 @@ async function installApp(){
   const instructions=appleMobile?'Open the Share menu and choose Add to Home Screen.':/Android/.test(navigator.userAgent)?'Open your browser’s ⋮ menu and choose Install app or Add to Home screen.':'Use the install icon in your browser’s address bar or choose Install Noxtez from its menu. In Safari on Mac, use File → Add to Dock.';
   modal(`<h2>Install Noxtez</h2><p>${instructions}</p><button type="button" class="btn" data-act="close">Done</button>`);
 }
-function head(s){return`<header class="top"><div class="wrap"><button class="logo" data-act="nav" data-v="home">${wm(S.set.title)}</button><nav><button data-act="install" ${canOfferInstall()?'':'hidden'} aria-label="Install app" title="Install app">${IC.dl}<span class="install-label">Install</span></button>${S.deals.some(live)?'<button data-act="nav" data-v="deals">Deals</button>':''}<button data-act="nav" data-v="about">About</button><button data-act="theme" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button></nav></div>${s?`<div class="wrap sr"><input id="q" type="search" placeholder="Search posts" aria-label="Search posts" value="${esc(H.q)}"></div>`:''}</header>`}
-const foot=()=>`<footer><div class="wrap"><span data-act="secret">©</span> ${new Date().getFullYear()} ${esc(S.set.title)} · Written by ${esc(S.set.author)} · <button type="button" class="logo" style="font-size:inherit;font-weight:400;color:inherit" data-act="nav" data-v="privacy">Privacy</button>${footLinks()}</div></footer>`;
+function head(s){return`<header class="top"><div class="wrap"><button class="logo" data-act="nav" data-v="home">${S.set.logo?`<img class="site-brand" src="${esc(S.set.logo)}" alt="${esc(S.set.title)}">`:wm(S.set.title)}</button><nav><button data-act="install" ${canOfferInstall()?'':'hidden'} aria-label="Install app" title="Install app">${IC.dl}</button>${S.deals.some(live)?'<button data-act="nav" data-v="deals">Deals</button>':''}<button data-act="nav" data-v="about">About</button><button data-act="theme" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button></nav></div>${s?`<div class="wrap sr"><input id="q" type="search" placeholder="Search posts" aria-label="Search posts" value="${esc(H.q)}"></div>`:''}</header>`}
+const foot=()=>`<footer><div class="wrap"><span data-act="secret">©</span> ${new Date().getFullYear()} ${esc(S.set.title)} · Written by ${esc(S.set.author)} · <button type="button" class="logo" style="font-size:inherit;font-weight:400;color:inherit" data-act="nav" data-v="privacy">Privacy</button>${footLinks()}${canPostAlerts()?` · <button type="button" class="footer-alerts" data-act="postalerts">${postAlertsEnabled()?'Turn off post alerts':'Get post alerts'}</button>`:''}</div></footer>`;
 function card(p,lazyCover=false){return`<article class="card" data-go="${p.slug}">${lazyCover===true&&p.img?`<img class="cover reading-cover" src="${esc(p.img)}" alt="" loading="lazy" decoding="async">`:`<div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div>`}<div class="meta" style="margin-top:12px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span></div><h3><a class="tl" href="${BASE}/post/${p.slug}/">${esc(p.title)}</a></h3><p>${esc(p.excerpt)}</p></article>`}
 function adHtml(slot,cls){const L=S.ads.filter(a=>a.slot===slot&&a.on&&(a.type==='google'?slot!=='carousel'&&/^\d+$/.test(a.unit)&&/^ca-pub-\d+$/.test(S.set.adsense):(a.title||a.img)));if(!L.length)return S.set.ph===false?'':`<div class="ad ${cls||''}" style="cursor:default"><small>Advertisement</small><b>Your ad here</b><span class="meta" style="justify-content:center">This spot is free. Add an ad in Admin → Ads.</span></div>`;const a=L[Math.floor(Math.random()*L.length)];if(a.type==='google')return`<div class="ad google-ad ${cls||''}" data-adid="${a.id}" data-slot="${slot}" style="cursor:default"><small>Advertisement</small><ins class="adsbygoogle" style="display:block" data-ad-client="${esc(S.set.adsense)}" data-ad-slot="${esc(a.unit)}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>`;return`<button type="button" class="ad ${cls||''}" data-ad="${a.id}" data-slot="${slot}"><small>Advertisement</small>${a.img?`<img src="${a.img}" alt="${esc(a.title)}">`:''}<b>${esc(a.title)}</b><span class="meta" style="justify-content:center">${esc(a.text)}</span></button>`}
 let GS;const loadG=()=>GS=GS||new Promise((ok,no)=>{if(!S.set.adsense)return no();const s=document.createElement('script');s.async=true;s.crossOrigin='anonymous';s.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+encodeURIComponent(S.set.adsense);s.onload=ok;s.onerror=no;document.head.appendChild(s)});
@@ -154,9 +287,9 @@ function slides(){const v=vis().slice(0,8).map(p=>({t:'p',p}));S.ads.filter(a=>a
   [v[i],v[j]]=[v[j],v[i]];
 }return v}
 function slide(i){const t=$('#trk');if(!t)return;CS.i=(i+CS.n)%CS.n;t.style.transform=`translateX(-${CS.i*100}%)`;document.querySelectorAll('.dots button').forEach((d,k)=>d.setAttribute('aria-current',String(k===CS.i)));document.querySelectorAll('.sl').forEach((el,k)=>{const v=el.querySelector('video');if(v){if(k===CS.i){try{v.currentTime=0}catch(e){}v.muted=!CS.sound;const p=v.play();if(p&&p.catch)p.catch(()=>{if(CS.sound){CS.sound=false;v.muted=true;v.play().catch(()=>{});muteUI()}})}else v.pause()}});const mt=document.querySelector('.mt');if(mt)mt.style.display=document.querySelectorAll('.sl')[CS.i]?.querySelector('video')?'grid':'none';slideAd()}
-function play(){clearInterval(CS.t);if(CS.paused||CS.n<2||matchMedia('(prefers-reduced-motion:reduce)').matches)return;CS.t=setInterval(()=>{if(!$('#trk'))return clearInterval(CS.t);slide(CS.i+1)},7000)}
+function play(){clearInterval(CS.t);if(CS.n<2||matchMedia('(prefers-reduced-motion:reduce)').matches)return;CS.t=setInterval(()=>{if(!$('#trk'))return clearInterval(CS.t);if(!document.hidden&&!$('#car').matches(':focus-within'))slide(CS.i+1)},4000)}
 function car(){const c=$('#car'),L=slides();if(!c)return;if(!L.length){c.innerHTML='<div class="empty"><h3>No posts yet</h3><p>Published posts appear here.</p></div>';return}
-c.innerHTML=`<div class="car" role="region" aria-roledescription="carousel" aria-label="Latest posts"><div class="trk" id="trk">${L.map(s=>s.t==='p'?`<div class="sl" data-go="${s.p.slug}" style="background:${cov(s.p)}"><div class="tx"><div class="meta" style="color:#fffc">${s.p.cat?`<span>${esc(s.p.cat)}</span>`:''}<span>${rt(s.p)} min read</span></div><h2>${esc(s.p.title)}</h2><p>${esc(s.p.excerpt)}</p></div></div>`:`<div class="sl" data-ad="${s.a.id}" style="background:${s.a.img?`url(${s.a.img}) center/cover`:cov({cover:s.a.cover||0})}">${s.a.video?`<video src="${esc(s.a.video)}" muted playsinline preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>`:''}<div class="tx">${(s.a.label==null?'Advertisement':s.a.label)?`<span class="adtag">${esc(s.a.label==null?'Advertisement':s.a.label)}</span>`:''}<h2>${esc(s.a.title)}</h2><p>${esc(s.a.text)}</p></div></div>`).join('')}</div><button type="button" class="mt" data-act="mute" aria-label="Turn sound on" title="Sound">${IC.mute}</button><button type="button" class="pp" data-act="pp" aria-label="Pause slideshow" title="Pause">${IC.pause}</button><div class="dots">${L.map((_,i)=>`<button type="button" data-act="cd" data-v="${i}" aria-label="Show slide ${i+1}"></button>`).join('')}</div></div>`;
+c.innerHTML=`<div class="car" role="region" aria-roledescription="carousel" aria-label="Latest posts"><div class="trk" id="trk">${L.map(s=>s.t==='p'?`<div class="sl" data-go="${s.p.slug}" style="background:${cov(s.p)}"><div class="tx"><div class="meta" style="color:#fffc">${s.p.cat?`<span>${esc(s.p.cat)}</span>`:''}<span>${rt(s.p)} min read</span></div><h2>${esc(s.p.title)}</h2><p>${esc(s.p.excerpt)}</p></div></div>`:`<div class="sl" data-ad="${s.a.id}" style="background:${s.a.img?`url(${s.a.img}) center/cover`:cov({cover:s.a.cover||0})}">${s.a.video?`<video src="${esc(s.a.video)}" muted playsinline preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>`:''}<div class="tx">${(s.a.label==null?'Advertisement':s.a.label)?`<span class="adtag">${esc(s.a.label==null?'Advertisement':s.a.label)}</span>`:''}<h2>${esc(s.a.title)}</h2><p>${esc(s.a.text)}</p></div></div>`).join('')}</div><button type="button" class="mt" data-act="mute" aria-label="Turn sound on" title="Sound">${IC.mute}</button><div class="dots">${L.map((_,i)=>`<button type="button" data-act="cd" data-v="${i}" aria-label="Show slide ${i+1}"></button>`).join('')}</div></div>`;
 CS.i=0;CS.n=L.length;slide(0);play();const el=c.firstChild;let x0=null;el.onmouseenter=()=>clearInterval(CS.t);el.onmouseleave=play;
 el.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;clearInterval(CS.t)},{passive:true});el.addEventListener('touchend',e=>{if(x0!==null){const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>40)slide(CS.i+(dx<0?1:-1));x0=null}play()})}
 function home(){app.innerHTML=head(true)+`<main class="wrap"><h1 class="vh">${esc(S.set.title)}${S.set.tagline?' — '+esc(S.set.tagline):''}</h1><div id="car"></div>${dealStrip()}<div class="bar" id="chips"></div><div id="list"></div>${adHtml('bottom')}</main>`+foot();car();chips();list()}
@@ -203,52 +336,63 @@ async function post(slug){
 if(!ADMIN)try{const s=JSON.parse(sessionStorage.getItem('v')||'[]');if(!s.includes(p.id)){s.push(p.id);sessionStorage.setItem('v',JSON.stringify(s));p.views++;sb.rpc('add_view',{p_id:p.id}).then(()=>{})}}catch(e){}
 const liked=lk('fieldnotes:liked').includes(p.id),sv=lk('fieldnotes:saved').includes(p.id);
 seo(p.title+' — '+S.set.title,(p.meta||p.excerpt||'').slice(0,160),p.img);ld({'@context':'https://schema.org','@type':'BlogPosting',headline:p.title,description:(p.meta||p.excerpt||'').slice(0,160),image:p.img?[p.img]:undefined,datePublished:new Date(p.date).toISOString(),author:{'@type':'Person',name:S.set.author},publisher:{'@type':'Organization',name:S.set.title,logo:S.set.logo?{'@type':'ImageObject',url:S.set.logo}:undefined},mainEntityOfPage:location.origin+location.pathname.replace(/\/?$/,'/'),keywords:(p.tags||[]).join(', ')});
-app.innerHTML=`<div id="prog"></div>`+head()+`<main class="wrap"><article class="art reading"><button class="btn back sm" data-act="nav" data-v="home">← All posts</button><div class="meta" style="margin-top:14px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span><span>${p.views} views</span></div><h1>${esc(p.title)}</h1><div class="meta">By ${esc(S.set.author)}</div><div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div><div class="prose">${md(p.body)}</div>${adHtml('article')}<div style="margin-top:24px">${p.tags.map(t=>`<span class="tag" data-act="tag" data-v="${esc(t)}">#${esc(t)}</span>`).join('')}</div>
+const articleAd=adHtml('article');
+app.innerHTML=`<div id="prog"></div>`+head()+`<main class="wrap"><div class="article-layout"><article class="art reading"><button class="btn back sm" data-act="nav" data-v="home">← All posts</button><div class="meta" style="margin-top:14px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span><span>${p.views} views</span></div><h1>${esc(p.title)}</h1><div class="meta">By ${esc(S.set.author)}</div><div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div><div class="prose">${md(p.body)}</div><div style="margin-top:24px">${p.tags.map(t=>`<span class="tag" data-act="tag" data-v="${esc(t)}">#${esc(t)}</span>`).join('')}</div>
 <div class="acts"><button type="button" class="btn ${liked?'pri':''}" data-act="like" data-id="${p.id}" aria-label="Like">${IC.heart}<span>${p.likes}</span></button>${ib('save','',p.id,'Save for later','mark',sv?'pri':'')}${ib('copy','','','Copy link','link')}${navigator.share?ib('sh','native',p.id,'Share','share'):''}${ib('sh','wa',p.id,'Share on WhatsApp','wa','wa')}${ib('sh','tg',p.id,'Share on Telegram','tg','tg')}${ib('sh','fb',p.id,'Share on Facebook','fb','fb')}${ib('sh','x',p.id,'Share on X','x')}${ib('sh','li',p.id,'Share on LinkedIn','li','li')}</div>
 <section id="comments" class="discussion" aria-labelledby="comments-title">${commentSection(p)}</section>
-</article>${keepReading(p.id)}${adHtml('bottom')}</main>`+foot();scrollTo(0,0);pv({post_id:p.id});readStart(p.id);initG();startKeepReading();loadComments(p.id).then(()=>{
+</article>${articleAd? `<aside class="article-rail" aria-label="Advertisement">${articleAd}</aside>`:''}</div>${keepReading(p.id)}${adHtml('bottom')}</main>`+foot();scrollTo(0,0);pv({post_id:p.id});readStart(p.id);initG();startKeepReading();loadComments(p.id).then(()=>{
   const section=$('#comments');
   if(isCurrent()&&section)renderThreads(section,p);
 })}
 function keepReading(currentId){
   const posts=vis().filter(post=>post.id!==currentId);
   if(!posts.length)return '';
-  const controls=posts.length>1?`<div class="reading-controls"><span class="meta" data-reading-position>1 of ${posts.length}</span><button class="btn sm" type="button" data-reading-pause>Pause</button></div>`:'';
+  const controls=posts.length>1?`<div class="reading-controls"><span class="meta" data-reading-position>1 of ${posts.length}</span></div>`:'';
   return `<section class="keep-reading" aria-labelledby="keep-reading-title"><div class="reading-heading"><h2 id="keep-reading-title">Keep reading</h2>${controls}</div><div class="reading-track" ${controls?'tabindex="0" aria-label="Latest posts. Scroll sideways to browse."':''}>${posts.map(post=>card(post,true)).join('')}</div></section>`;
 }
 let stopKeepReading=()=>{};
 function startKeepReading(){
   stopKeepReading();
-  const section=$('.keep-reading'),track=section?.querySelector('.reading-track'),pause=section?.querySelector('[data-reading-pause]');
-  if(!track||!pause)return;
-  const status=section.querySelector('[data-reading-position]'),count=track.children.length;
+  const section=$('.keep-reading'),track=section?.querySelector('.reading-track'),status=section?.querySelector('[data-reading-position]');
+  if(!track||!status)return;
+  const count=track.children.length;
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
-  let paused=motion.matches,visible=false,timer;
+  let visible=false,timer,frame=0,touching=false;
   const getIndex=()=>Math.max(0,Math.min(count-1,Math.round(track.scrollLeft/Math.max(1,track.clientWidth))));
   const update=()=>{status.textContent=(getIndex()+1)+' of '+count};
   const reset=()=>{
     clearInterval(timer);
-    if(!visible||paused)return;
+    if(!visible||motion.matches)return;
     timer=setInterval(()=>{
-      if(document.hidden||track.matches(':focus-within')||track.matches(':hover')&&matchMedia('(hover:hover)').matches)return;
+      if(document.hidden||touching||track.matches(':focus-within')||track.matches(':hover')&&matchMedia('(hover:hover)').matches)return;
       const next=(getIndex()+1)%count;
-      track.scrollTo({left:next*track.clientWidth,behavior:next&&!motion.matches?'smooth':'instant'});
-    },5000);
+      if(!next){track.scrollLeft=0;return}
+      const start=track.scrollLeft,distance=next*track.clientWidth-start,started=performance.now();
+      track.classList.add('moving');
+      const move=now=>{
+        const t=Math.min(1,(now-started)/850);
+        track.scrollLeft=start+distance*(t*t*(3-2*t));
+        if(t<1)frame=requestAnimationFrame(move);
+        else track.classList.remove('moving');
+      };
+      frame=requestAnimationFrame(move);
+    },4000);
   };
-  const syncPause=()=>{pause.textContent=paused?'Play':'Pause';pause.setAttribute('aria-label',paused?'Play Keep reading carousel':'Pause Keep reading carousel');reset()};
-  pause.onclick=()=>{paused=!paused;syncPause()};
+  const stopMotion=()=>{cancelAnimationFrame(frame);track.classList.remove('moving')};
+  track.addEventListener('pointerdown',()=>{touching=true;stopMotion()},{passive:true});
+  const release=()=>{touching=false;reset()};
+  track.addEventListener('pointercancel',release,{passive:true});
   track.addEventListener('scroll',update,{passive:true});
-  track.addEventListener('pointerup',reset,{passive:true});
+  addEventListener('pointerup',release,{passive:true});
   const observer=new IntersectionObserver(entries=>{visible=entries.some(entry=>entry.isIntersecting);reset()},{threshold:.25});
   observer.observe(section);
-  syncPause();
-  stopKeepReading=()=>{observer.disconnect();clearInterval(timer);stopKeepReading=()=>{}};
+  stopKeepReading=()=>{observer.disconnect();removeEventListener('pointerup',release);clearInterval(timer);stopMotion();stopKeepReading=()=>{}};
 }
 function about(){app.innerHTML=head()+`<main class="wrap"><div class="art"><h1>About</h1><div class="cover" style="background:${cov({cover:0})};aspect-ratio:21/9"></div><div class="prose"><p><b>${esc(S.set.author)}</b></p><p>${esc(S.set.bio)}</p><p>${esc(S.set.tagline)}</p></div></div></main>`+foot()}
 /* ADMIN */
 const pend=()=>S.comments.filter(c=>!c.ok).length;
-function adm(){const previousScroll=$('.adm .side')?.scrollLeft||0;const T=[['dash','Dashboard'],['posts','Posts'],['edit','Write'],['com','Comments'],['cats','Categories'],['ads','Ads'],['deals','Deals'],['rev','Revenue'],['pages','Pages'],['set','Settings']];
-app.innerHTML=`<header class="top"><div class="wrap"><span class="logo">Admin</span><nav><button data-act="nav" data-v="home">View site</button><button data-act="logout">Sign out</button><button data-act="theme" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button></nav></div></header><main class="wrap adm"><aside class="side" aria-label="Admin sections">${T.map(([k,l])=>`<button class="${A.tab===k?'on':''}" ${A.tab===k?'aria-current="true"':''} data-act="tab" data-v="${k}">${l}${k==='com'&&pend()?`<span class="badge">${pend()}</span>`:''}</button>`).join('')}</aside><section>${A.tab==='dash'?dash():A.tab==='posts'?posts():A.tab==='edit'?editor():A.tab==='com'?coms():A.tab==='cats'?cats():A.tab==='ads'?ads():A.tab==='deals'?dealsAdm():A.tab==='rev'?revAdm():A.tab==='pages'?pagesAdm():sets()}</section></main>`;
+function adm(){const previousScroll=$('.adm .side')?.scrollLeft||0;const T=[['dash','Dashboard'],['posts','Posts'],['edit','Write'],['com','Comments'],['cats','Categories'],['ads','Ads'],['deals','Deals'],['pages','Pages'],['set','Settings']];
+app.innerHTML=`<header class="top"><div class="wrap"><span class="logo">Admin</span><nav><button data-act="nav" data-v="home">View site</button><button data-act="logout">Sign out</button><button data-act="theme" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button></nav></div></header><main class="wrap adm"><aside class="side" aria-label="Admin sections">${T.map(([k,l])=>`<button class="${A.tab===k?'on':''}" ${A.tab===k?'aria-current="true"':''} data-act="tab" data-v="${k}">${l}${k==='com'&&pend()?`<span class="badge">${pend()}</span>`:''}</button>`).join('')}</aside><section>${A.tab==='dash'?dash():A.tab==='posts'?posts():A.tab==='edit'?editor():A.tab==='com'?coms():A.tab==='cats'?cats():A.tab==='ads'?ads():A.tab==='deals'?dealsAdm():A.tab==='pages'?pagesAdm():sets()}</section></main>`;
 const tabs=$('.adm .side'),selected=tabs.querySelector('.on');
 tabs.scrollLeft=previousScroll;
 if(selected&&tabs.scrollWidth>tabs.clientWidth){
@@ -263,20 +407,82 @@ function ptable(){$('#pf').value=A.pf;const q=A.pq.toLowerCase(),v=S.posts.filte
 $('#pt').innerHTML=v.length?`<table class="post-table"><thead><tr><th scope="col">Title</th><th scope="col">Status</th><th scope="col">Category</th><th scope="col">Views</th><th scope="col">Date</th><th scope="col">Actions</th></tr></thead><tbody>${v.map(p=>`<tr><td class="post-title"><b>${p.featured?'★ ':''}${esc(p.title)}</b></td><td class="post-status"><span class="st ${p.status}">${p.status}</span></td><td><span class="post-field">Category</span>${esc(p.cat||'Uncategorized')}</td><td><span class="post-field">Views</span>${p.views}</td><td><span class="post-field">Date</span>${fmt(p.date)}</td><td class="post-actions"><div class="row"><button class="btn sm" data-act="ed" data-id="${p.id}">Edit</button><button class="btn sm" data-act="vw" data-id="${p.id}">View</button><button class="btn sm" data-act="ft" data-id="${p.id}">${p.featured?'Unfeature':'Feature'}</button><button class="btn sm" data-act="pub" data-id="${p.id}">${p.status==='published'?'Unpublish':'Publish'}</button><button class="btn sm" data-act="dup" data-id="${p.id}">Duplicate</button><button class="btn sm bad" data-act="del" data-id="${p.id}">Delete</button></div></td></tr>`).join('')}</tbody></table>`:'<p class="empty">No posts match. Create one with New post.</p>'}
 const dl=ms=>new Date(ms-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16);
 function blank(){return{id:null,title:'',slug:'',excerpt:'',body:'',cat:S.cats[0]||'',tags:'',date:dl(Date.now()),featured:false,cover:0,img:'',meta:''}}
+function bodyPlacement(){
+  const field=$('#body');
+  return field&&{draft:A.d,source:field.value,start:field.selectionStart,end:field.selectionEnd};
+}
+function editBody(text,block=false,placement=bodyPlacement()){
+  if(!placement||A.d!==placement.draft)return;
+  const field=$('#body'),draft=placement.draft;
+  const unchanged=draft.body===placement.source;
+  const start=unchanged?placement.start:field?.selectionStart??draft.body.length;
+  const end=unchanged?placement.end:field?.selectionEnd??start;
+  if(block)text='\n\n'+text+'\n\n';
+  draft.body=draft.body.slice(0,start)+text+draft.body.slice(end);
+  if(field){field.value=draft.body;field.focus();field.setSelectionRange(start+text.length,start+text.length)}
+}
+async function fetchLinkPreview(url,label){
+  const card={url:url.href,title:label};
+  const request=new AbortController(),timeout=setTimeout(()=>request.abort(),4500);
+  try{
+    const response=await fetch('https://api.microlink.io/?url='+encodeURIComponent(url.href),{signal:request.signal});
+    if(response.ok){
+      const {data}=await response.json();
+      if(data)Object.assign(card,{title:label||String(data.title||'').slice(0,180),description:String(data.description||'').slice(0,250),image:httpUrl(data.image?.url)?.href,video:httpUrl(data.video?.url)?.href});
+    }
+  }catch(e){}finally{clearTimeout(timeout)}
+  return card;
+}
+const previewMarkdown=card=>'[[link:'+encodeURIComponent(JSON.stringify(card))+']]';
+async function insertLinkPreview(url,label){
+  const placement=bodyPlacement();if(!placement)return;
+  toast('Fetching link preview…');
+  editBody(previewMarkdown(await fetchLinkPreview(url,label)),true,placement);
+}
+document.addEventListener('paste',event=>{
+  if(!event.target.matches('#body[data-f=body]'))return;
+  const text=event.clipboardData?.getData('text/plain').trim();
+  const url=text&&!/\s/.test(text)?httpUrl(text):null;
+  if(!url)return;
+  const placement=bodyPlacement();
+  const {source,start,end,draft}=placement;
+  const before=source.slice(0,start),after=source.slice(end);
+  if((before.split('\n').pop()||'').trim()||(after.split('\n')[0]||'').trim())return;
+  event.preventDefault();
+  editBody(url.href,true,placement);
+  const pasted=draft.body;
+  fetchLinkPreview(url,'').then(card=>{
+    if(A.d!==draft||draft.body!==pasted||!(card.title||card.image||card.video))return;
+    const replacement='\n\n'+previewMarkdown(card)+'\n\n';
+    draft.body=before+replacement+after;
+    const field=$('#body');
+    if(!field)return;
+    const insertionEnd=start+url.href.length+4,delta=replacement.length-(insertionEnd-start);
+    const adjust=offset=>offset>=insertionEnd?offset+delta:offset>start?start+replacement.length:offset;
+    const from=adjust(field.selectionStart),to=adjust(field.selectionEnd);
+    field.value=draft.body;field.setSelectionRange(from,to);
+  });
+});
 function editor(){const d=A.d||(A.d=blank());
-const tb=[['B','**|**'],['I','*|*'],['H2','\n## |'],['H3','\n### |'],['Quote','\n> |'],['List','\n- |'],['Code','`|`'],['Link','[|](https://)'],['Rule','\n---\n|'],['Deal','\n[[deal:|]]\n']];
+const tb=[['B','**|**'],['I','*|*'],['H2','\n## |'],['H3','\n### |'],['Quote','\n> |'],['List','\n- |'],['Code','`|`'],['Rule','\n---\n|'],['Deal','\n[[deal:|]]\n']];
 return`<div class="row" style="justify-content:space-between"><h2>${d.id?'Edit post':'Write a post'}</h2><div class="row"><button class="btn" data-act="prev">${A.prev?'Edit':'Preview'}</button><button class="btn" data-act="sv" data-v="draft">Save draft</button><button class="btn pri" data-act="sv" data-v="published">${d.id?'Update & publish':'Publish'}</button></div></div>
 <div class="fm"><label>Title<input data-f="title" value="${esc(d.title)}" placeholder="A clear, specific title"></label><div class="row"><label style="flex:1;min-width:200px">URL slug<input data-f="slug" value="${esc(d.slug)}" placeholder="auto-from-title"></label><label>Category<select data-f="cat">${S.cats.map(c=>`<option ${c===d.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label>Publish date<input type="datetime-local" data-f="date" value="${d.date}"></label></div>
 <label>Excerpt<textarea data-f="excerpt" rows="2">${esc(d.excerpt)}</textarea></label>
-${A.prev?`<div class="panel prose">${md(d.body)||'Nothing to preview yet.'}</div>`:`<div><label>Content (Markdown)</label><div class="tb">${tb.map(([l,v])=>`<button class="btn sm" data-act="mdb" data-v="${esc(v)}">${l}</button>`).join('')}</div><textarea id="body" data-f="body" rows="16">${esc(d.body)}</textarea></div>`}
+${A.prev?`<div class="panel prose">${md(d.body)||'Nothing to preview yet.'}</div>`:`<div><label>Content (Markdown)</label><div class="tb">${tb.map(([l,v])=>`<button class="btn sm" data-act="mdb" data-v="${esc(v)}">${l}</button>`).join('')}<label class="btn sm editor-upload">Insert image<input type="file" accept="image/*" data-bodyimg hidden></label><button class="btn sm" type="button" data-act="addlink">Add link</button></div><textarea id="body" data-f="body" rows="16">${esc(d.body)}</textarea></div>`}
 <label>Tags (comma separated)<input data-f="tags" value="${esc(d.tags)}"></label><label>SEO description<input data-f="meta" maxlength="160" value="${esc(d.meta)}"></label>
 <div><label>Cover</label><div class="sw">${PAL.map((p,i)=>`<i class="${!d.img&&d.cover===i?'on':''}" data-act="cv" data-v="${i}" style="background:${cov({cover:i})}"></i>`).join('')}<label class="btn sm" style="cursor:pointer">Upload image<input type="file" accept="image/*" data-up hidden></label>${d.img?`<i class="on" style="background:url(${d.img}) center/cover" title="Uploaded cover"></i><button class="btn sm" data-act="cvx">Remove image</button>`:''}</div></div>
 <label class="row"><input type="checkbox" style="width:auto" data-f="featured" ${d.featured?'checked':''}> Feature on home page</label></div>`}
 function coms(){const L=[...S.comments].sort((a,b)=>b.date-a.date);return`<h2>Comments</h2><div class="panel">${L.map(c=>`<div class="cm"><b>${esc(c.name)}</b> on ${esc(S.posts.find(p=>p.id===c.post)?.title||'deleted post')} · <span class="st ${c.ok?'published':''}">${c.ok?'approved':'pending'}</span><div>${esc(c.text)}</div><div class="row" style="margin-top:8px">${c.ok?'':`<button class="btn sm" data-act="ap" data-id="${c.id}">Approve</button>`}<button class="btn sm bad" data-act="dc" data-id="${c.id}">Delete</button></div></div>`).join('')||'<p class="empty">No comments yet.</p>'}</div>`}
 function cats(){return`<h2>Categories</h2><form class="row" data-form="cat"><input name="c" required placeholder="New category" style="max-width:260px"><button class="btn pri">Add</button></form><div class="panel" style="margin-top:14px">${S.cats.map((c,i)=>`<div class="row cm" style="justify-content:space-between"><span><b>${esc(c)}</b> <span class="meta" style="display:inline">${S.posts.filter(p=>p.cat===c).length} posts</span></span><span class="row"><button class="btn sm" data-act="rc" data-v="${i}">Rename</button><button class="btn sm bad" data-act="dcat" data-v="${i}">Delete</button></span></div>`).join('')}</div>`}
 function ads(){const sl=[['carousel','Carousel slide'],['feed','Between posts'],['article','Under each post'],['bottom','Page bottom (home, posts and About)']];return`<div class="row" style="justify-content:space-between"><h2>Ads</h2><span class="row"><button class="btn pri" data-act="adadd">Add ad</button></span></div><p class="meta">Every ad is labelled “Advertisement”. Use a responsive Google display unit in the feed, under articles or at the page bottom. Carousel slides are for sponsors and affiliate ads. Carousel ads slide with the posts, feed ads appear between posts, and article ads appear under each post. Links must start with https://</p>${S.ads.map(a=>`<div class="panel fm" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><label class="row"><input type="checkbox" style="width:auto" data-af="on" data-id="${a.id}" ${a.on?'checked':''}> Show this ad</label><button class="btn sm bad" data-act="addel" data-id="${a.id}">Delete</button></div><label>Placement<select data-af="slot" data-id="${a.id}" style="width:100%">${sl.map(([k,l])=>`<option value="${k}" ${a.slot===k?'selected':''}>${l}</option>`).join('')}</select></label><label>Type<select data-af="type" data-id="${a.id}" style="width:100%"><option value="own" ${a.type!=='google'?'selected':''}>Own sponsor ad</option><option value="google" ${a.type==='google'?'selected':''}>Google AdSense unit</option></select></label>${a.type==='google'?`<label>AdSense ad unit ID (numbers only)<input data-af="unit" data-id="${a.id}" value="${esc(a.unit||'')}" placeholder="1234567890"></label><p class="meta">Also needs your publisher ID in Settings. Works only when the site runs on your own domain, and never in the carousel.</p>`:''}<div class="fm" style="margin:0;display:${a.type==='google'?'none':'grid'}"><label>Headline<input data-af="title" data-id="${a.id}" value="${esc(a.title)}"></label><label>Text<input data-af="text" data-id="${a.id}" value="${esc(a.text)}"></label><label>Link<input data-af="link" data-id="${a.id}" value="${esc(a.link)}" placeholder="https://"></label><div class="row"><label class="btn sm" style="cursor:pointer">${a.img?'Replace image':'Upload banner image'}<input type="file" accept="image/*" data-aup="${a.id}" hidden></label>${a.img?`<button class="btn sm" data-act="adrm" data-id="${a.id}">Remove image</button>`:''}</div>${a.slot==='carousel'?`<div class="row"><label class="btn sm" style="cursor:pointer">${a.video?'Replace video':'Upload video'}<input type="file" accept="video/mp4,video/webm" data-vup="${a.id}" hidden></label>${a.video?`<button class="btn sm" data-act="vrm" data-id="${a.id}">Remove video</button>`:''}<small class="meta">MP4 or WebM, up to 50 MB. Short clips load fastest.</small></div><label>Slide label (leave empty for none)<input data-af="label" data-id="${a.id}" value="${esc(a.label==null?'Advertisement':a.label)}"></label>`:''}</div></div>`).join('')||'<p class="empty">No ads yet. Add one.</p>'}`}
-function sets(){const s=S.set;setTimeout(loadMfa,0);return`<h2>Settings</h2><div class="panel fm"><label>Site title<input data-s="title" value="${esc(s.title)}"></label><label>Tagline<input data-s="tagline" value="${esc(s.tagline)}"></label><label>Author name<input data-s="author" value="${esc(s.author)}"></label><label>Author bio<textarea data-s="bio" rows="3">${esc(s.bio)}</textarea></label><label>Currency symbol (used in Revenue)<input data-s="currency" value="${esc(s.currency||'$')}" maxlength="4"></label><label>Google AdSense publisher ID<input data-s="adsense" value="${esc(s.adsense||'')}" placeholder="ca-pub-1234567890123456"></label><label class="row"><input type="checkbox" style="width:auto" data-s="ph" ${s.ph===false?'':'checked'}> Show “Your ad here” in empty ad spots</label></div>
-<div class="panel fm" id="mfa" style="margin-top:14px"><label>Two-step login</label><p class="meta">Loading…</p></div><div class="panel fm" style="margin-top:14px"><label>App logo</label><div class="row">${s.logo?`<img src="${esc(s.logo)}" alt="Logo" style="height:44px;border-radius:8px;background:var(--ac2);padding:4px">`:'<span class="meta">No logo yet. The site name shows as text.</span>'}<label class="btn sm" style="cursor:pointer">Upload app logo<input type="file" accept="image/*" data-lup hidden></label>${s.logo?'<button class="btn sm" data-act="lrm">Remove logo</button>':''}</div><p class="meta">Used as the browser tab icon and the picture shown when your site is shared. For the icon on phones where the app is installed, send the logo file to Claude so the install icons can be rebuilt.</p></div><div class="panel row" style="margin-top:14px"><button class="btn" data-act="logout">Sign out</button></div><p class="meta">Everything you change here is saved to your database.</p>`}
+function sets(){const s=S.set;setTimeout(loadMfa,0);return`<h2>Settings</h2><div class="panel fm"><label>Site title<input data-s="title" value="${esc(s.title)}"></label><label>Tagline<input data-s="tagline" value="${esc(s.tagline)}"></label><label>Author name<input data-s="author" value="${esc(s.author)}"></label><label>Author bio<textarea data-s="bio" rows="3">${esc(s.bio)}</textarea></label><label>Google AdSense publisher ID<input data-s="adsense" value="${esc(s.adsense||'')}" placeholder="ca-pub-1234567890123456"></label><label class="row"><input type="checkbox" style="width:auto" data-s="ph" ${s.ph===false?'':'checked'}> Show “Your ad here” in empty ad spots</label></div>
+<div class="panel fm" id="mfa" style="margin-top:14px"><label>Two-step login</label><p class="meta">Loading…</p></div>
+<div class="panel fm branding-panel">
+  <h3>Site logo</h3><p class="meta">Shown in the site header and when people share the homepage.</p>
+  <div class="row">${s.logo?`<img class="site-brand" src="${esc(s.logo)}" alt="Current site logo">`:''}<label class="btn sm editor-upload">Upload logo<input type="file" accept="image/*" data-lup hidden></label>${s.logo?'<button class="btn sm" data-act="lrm">Reset logo</button>':''}</div>
+  <h3>App icon</h3><p class="meta">Used in the browser tab and for new installations. A square image works best.</p>
+  <div class="row">${s.icons?`<img class="icon-preview" src="${esc(s.icons[192])}" alt="Current app icon">`:''}<label class="btn sm editor-upload">Upload app icon<input type="file" accept="image/*" data-iconup hidden></label>${s.icons?'<button class="btn sm" data-act="iconreset">Use default icon</button>':''}</div>
+</div><div class="panel row" style="margin-top:14px"><button class="btn" data-act="logout">Sign out</button></div><p class="meta">Everything you change here is saved to your database.</p>`}
 /* ROUTER */
 let CS={};function route(){stopKeepReading();clearInterval(CS.t);readEnd();ADSEEN.clear();const h=routePath();if(!h.startsWith('/post/')){articleRequest++;app.removeAttribute('data-pre')}seo(S.set.tagline?S.set.title+' — '+S.set.tagline.slice(0,60):S.set.title,S.set.tagline||'',null);ld({'@context':'https://schema.org','@type':'WebSite',name:S.set.title,url:location.origin+BASE+'/',description:S.set.tagline||''});applyLogo();
 const pg=S.pages.find(p=>'/'+p.slug===h&&(p.pub||ADMIN));if(h==='/admin')admin();else if(pg)pageView(pg);else if(h==='/about')about();else if(h==='/privacy')privacy();else if(h==='/deals')dealsView();else if(h.startsWith('/post/'))post(h.slice(6));else home();A.preview=false;if(h!=='/admin'&&!h.startsWith('/post/'))pv({});initG()}
@@ -294,6 +500,17 @@ if(t.id==='sort'){H.sort=t.value;list()}else if(t.id==='pf'){A.pf=t.value;ptable
 else if(t.dataset.df==='link'){dealMeta(t.dataset.id,t.value)}
 else if(t.dataset.pimg&&t.files[0]){const id=t.dataset.pimg;toast('Uploading…');upImg(t.files[0]).then(u=>{const p=S.pages.find(x=>x.id===id);p.body=(p.body||'')+'\n\n![]('+u+')\n';save();adm()}).catch(()=>toast('Upload failed'))}
 else if(t.dataset.vup&&t.files[0]){const id=t.dataset.vup;toast('Uploading video…');upVideo(t.files[0]).then(u=>{S.ads.find(x=>x.id===id).video=u;save();adm()}).catch(e=>toast(e.message==='big'?'That video is over 50 MB':'Video upload failed'))}
+else if('bodyimg' in t.dataset&&t.files[0]){
+  const file=t.files[0],placement=bodyPlacement();t.value='';if(!placement)return;
+  toast('Uploading image…');upImg(file).then(url=>{
+    const alt=file.name.replace(/\.[^.]+$/,'').replace(/[\[\]\r\n]/g,' ');
+    editBody('!['+alt+']('+url+')',true,placement);
+  }).catch(()=>toast('Could not upload image'));
+}
+else if('iconup' in t.dataset&&t.files[0]){
+  const input=t;input.disabled=true;toast('Uploading app icon…');
+  uploadAppIcons(t.files[0]).then(icons=>{S.set.icons=icons;save();applyLogo();adm()}).catch(()=>toast('Could not upload app icon')).finally(()=>input.disabled=false);
+}
 else if('lup' in t.dataset&&t.files[0]){toast('Uploading…');upImg(t.files[0]).then(u=>{S.set.logo=u;save();adm()}).catch(()=>toast('Upload failed'))}
 else if(t.dataset.dfile&&t.files[0]){const id=t.dataset.dfile;toast('Uploading…');upImg(t.files[0]).then(u=>{S.deals.find(x=>x.id===id).img=u;save();adm()}).catch(()=>toast('Upload failed'))}
 else if(t.dataset.aup&&t.files[0]){const id=t.dataset.aup;toast('Uploading…');upImg(t.files[0]).then(u=>{S.ads.find(x=>x.id===id).img=u;save();adm()}).catch(()=>toast('Upload failed'))}
@@ -302,7 +519,14 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,k=f.d
 if(k==='login'){const b=f.querySelector('button');b.disabled=true;sb.auth.signInWithPassword({email:f.elements.e.value.trim(),password:f.elements.p.value}).then(async({error})=>{if(error){b.disabled=false;return toast('Wrong email or password')}if(!(await mfaGate())){b.disabled=false;return}if(!(await isAdmin())){await sb.auth.signOut();b.disabled=false;return toast('This account is not an admin')}ADMIN=true;await loadAll();SNAP=snapOf();adm()})}
 if(k==='mfa'){const b=f.querySelector('button');b.disabled=true;(async()=>{try{const fl=await dbq(sb.auth.mfa.listFactors()),fac=(fl.totp||[]).find(x=>x.status==='verified');const {error}=await sb.auth.mfa.challengeAndVerify({factorId:fac.id,code:f.elements.c.value.trim()});if(error){b.disabled=false;return toast('That code did not work')}if(!(await isAdmin())){await sb.auth.signOut();return toast('This account is not an admin')}ADMIN=true;await loadAll();SNAP=snapOf();adm()}catch(e){b.disabled=false;toast('Could not verify the code')}})()}
 if(k==='mfaenroll'){(async()=>{const {error}=await sb.auth.mfa.challengeAndVerify({factorId:f.dataset.fid,code:f.elements.c.value.trim()});if(error)return toast('That code did not work');toast('Two-step login is on');loadMfa()})()}
-if(k==='rev'){const row={kind:f.elements.kind.value,day:f.elements.day.value,amount:+f.elements.amount.value,conversions:+f.elements.conv.value||0,post_id:f.elements.post.value||null,ad_id:f.elements.ad.value||null,note:f.elements.note.value.trim()};Promise.resolve(sb.from('revenue').insert(row)).then(({error})=>{if(error)return toast('Could not save: '+error.message);toast('Entry added');f.reset();loadRev()})}
+if(k==='editorlink'){
+  const url=httpUrl(v('url'));if(!url)return toast('Add a full http or https URL');
+  const label=v('label');
+  const preview=f.elements.preview.checked;
+  $('#modal')?.remove();
+  if(preview)insertLinkPreview(url,label);
+  else editBody('['+(label||url.hostname).replace(/[\[\]\r\n]/g,' ')+']('+url.href+')');
+}
 if(k==='cm'){
   const b=f.querySelector('[type=submit]'),id=f.dataset.id,row={post_id:id,name:commentName()||v('n'),body:v('t')};
   if(!row.name||!row.body)return;
@@ -345,13 +569,13 @@ adadd(){S.ads.push({id:uid(),type:'own',slot:'feed',title:'',text:'',link:'',img
 addel(){ask('Delete this ad?',()=>{S.ads=S.ads.filter(a=>a.id!==id);save();adm()})},
 adreset(){S.ads=seed().ads;save();adm();toast('Sample ads restored')},
 adrm(){S.ads.find(a=>a.id===id).img='';save();adm()},
-lrm(){S.set.logo='';save();adm()},
+lrm(){S.set.logo='';save();applyLogo();adm()},
+iconreset(){S.set.icons=null;save();applyLogo();adm()},
 dp(){H.dp=+v;adm()},
-pp(){CS.paused=!CS.paused;if(CS.paused)clearInterval(CS.t);else play();el.innerHTML=CS.paused?IC.play:IC.pause;el.setAttribute('aria-label',CS.paused?'Play slideshow':'Pause slideshow')},
-rvdel(){ask('Delete this entry?',async()=>{await sb.from('revenue').delete().eq('id',id);loadRev()})},
 async mfaon(){const box=document.getElementById('mfa');try{const old=((await dbq(sb.auth.mfa.listFactors())).all||[]).filter(x=>x.status!=='verified');for(const o of old)await sb.auth.mfa.unenroll({factorId:o.id});const e=await dbq(sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Noxtez admin'}));box.innerHTML=`<label>Scan this with your authenticator app</label><img src="${esc(e.totp.qr_code)}" alt="QR code" style="width:180px;height:180px;background:#fff;padding:8px;border-radius:10px"><p class="meta">Or type this key: <b>${esc(e.totp.secret)}</b></p><form class="row" data-form="mfaenroll" data-fid="${e.id}"><input name="c" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="6-digit code" required style="max-width:160px"><button class="btn pri sm">Confirm</button></form>`}catch(x){toast('Could not start the setup')}},
 mfaoff(){ask('Turn off two-step login?',async()=>{const {error}=await sb.auth.mfa.unenroll({factorId:id});toast(error?'Could not turn it off':'Two-step login is off');loadMfa()},'Turn off')},
 async install(){await installApp()},
+async postalerts(){await togglePostAlerts()},
 mute(){CS.sound=!CS.sound;const v=document.querySelectorAll('.sl')[CS.i]?.querySelector('video');if(v){v.muted=!CS.sound;v.play().catch(()=>{CS.sound=false;v.muted=true;muteUI()})}muteUI()},
 tr(){const b=document.getElementById('rp-'+id);if(!b)return;b.hidden=!b.hidden;el.setAttribute('aria-expanded',String(!b.hidden));const n=Number(el.dataset.count);el.textContent=(b.hidden?'View ':'Hide ')+n+' repl'+(n>1?'ies':'y')},
 vrm(){S.ads.find(a=>a.id===id).video='';save();adm()},
@@ -387,10 +611,11 @@ pub(){const p=P();p.status=p.status==='published'?'draft':'published';save();adm
 dup(){const p=P();S.posts.push({...p,id:uid(),title:p.title+' (copy)',slug:slugify(p.slug+'-copy-'+uid().slice(0,3)),status:'draft',featured:false,views:0,likes:0,date:Date.now()});save();adm();toast('Duplicated as draft')},
 del(){ask('Delete this post and its comments? This cannot be undone.',()=>{S.posts=S.posts.filter(p=>p.id!==id);S.comments=S.comments.filter(c=>c.post!==id);save();adm();toast('Deleted')})},
 prev(){A.prev=!A.prev;adm()},cv(){A.d.cover=+v;A.d.img='';adm()},cvx(){A.d.img='';adm()},
+addlink(){const t=$('#body');if(!t)return;const selection=t.value.slice(t.selectionStart,t.selectionEnd);modal(`<h2>Add link</h2><form class="fm" data-form="editorlink"><label>URL<input name="url" type="url" placeholder="https://…" required></label><label>Link text<input name="label" value="${esc(selection)}"></label><label><input name="preview" type="checkbox" checked> Show a preview card</label><div class="row"><button type="submit" class="btn pri">Insert link</button><button type="button" class="btn" data-act="close">Cancel</button></div></form>`);$('#modal [name=url]')?.focus()},
 mdb(){const t=$('#body'),[a,b]=v.split('|'),s=t.selectionStart,e2=t.selectionEnd,sel=t.value.slice(s,e2);t.setRangeText(a+sel+b,s,e2,'end');A.d.body=t.value;t.focus()},
 sv(){const d=A.d,t=(d.title||'').trim();if(!t)return toast('Add a title first');const slug=slugify(d.slug||t);if(S.posts.some(p=>p.slug===slug&&p.id!==d.id))return toast('That URL slug is already used');
 let date=new Date(d.date).getTime()||Date.now(),st=v;if(v==='published'&&date>Date.now()+6e4)st='scheduled';
-const o={title:t,slug,excerpt:(d.excerpt||'').trim()||d.body.slice(0,140),body:d.body,cat:d.cat,tags:String(d.tags).split(',').map(x=>x.trim()).filter(Boolean),status:st,date,featured:d.featured,cover:d.cover,img:d.img,meta:d.meta};
+const o={title:t,slug,excerpt:(d.excerpt||'').trim()||d.body.replace(/\[\[(?:link|deal):[^\]]+\]\]|!\[[^\]]*\]\([^\s)]+\)/g,'').trim().slice(0,140),body:d.body,cat:d.cat,tags:String(d.tags).split(',').map(x=>x.trim()).filter(Boolean),status:st,date,featured:d.featured,cover:d.cover,img:d.img,meta:d.meta};
 if(d.id)Object.assign(S.posts.find(p=>p.id===d.id),o);else S.posts.push({...o,id:uid(),views:0,likes:0});
 if(o.featured)S.posts.forEach(p=>{if(p.slug!==slug)p.featured=false});save();A.d=null;A.tab='posts';adm();toast(st==='scheduled'?'Scheduled':st==='published'?'Published':'Draft saved')},
 ap(){S.comments.find(c=>c.id===id).ok=true;save();adm()},dc(){ask('Delete this comment?',()=>{S.comments=S.comments.filter(c=>c.id!==id);save();adm()})},
@@ -406,7 +631,27 @@ rst(){ask('Replace everything with the demo content?',()=>{S=seed();save();adm()
 X[a]&&X[a]()});
 
 /* ===== logo, pages, deals ===== */
-function applyLogo(){document.querySelectorAll('link[rel=icon],link[rel=apple-touch-icon]').forEach(l=>{l.dataset.d=l.dataset.d||l.getAttribute('href');l.href=S.set.logo||l.dataset.d})}
+let manifestBrand='';
+function applyLogo(){
+  const icons=S.set.icons;
+  document.querySelectorAll('link[rel=icon],link[rel=apple-touch-icon]').forEach(link=>{
+    link.dataset.default=link.dataset.default||link.getAttribute('href');
+    link.href=icons?.[192]||S.set.logo||link.dataset.default;
+  });
+  const manifest=document.querySelector('link[rel=manifest]'),worker=navigator.serviceWorker?.controller;
+  if(!manifest)return;
+  if(!icons){if(manifestBrand)manifest.href=BASE+'/manifest.webmanifest';manifestBrand='';return}
+  if(!worker||manifestBrand===icons[192])return;
+  const channel=new MessageChannel(),id=icons[192].split('/').pop();
+  channel.port1.onmessage=event=>{
+    channel.port1.close();
+    if(event.data==='ready'&&S.set.icons?.[192]===icons[192]){
+      manifest.href=BASE+'/manifest.webmanifest?brand='+encodeURIComponent(id);
+      manifestBrand=icons[192];
+    }
+  };
+  worker.postMessage({type:'branding',id,icons},[channel.port2]);
+}
 const fromPage=r=>({id:r.id,title:r.title,slug:r.slug,body:r.body,foot:r.in_footer,pub:r.published});
 const RES=['admin','post','deals','deal'];
 const pslug=p=>{const x=slugify(p.slug||p.title);return RES.includes(x)?'p-'+x:x};
@@ -483,7 +728,7 @@ async function dealMeta(id,url,force){const d=S.deals.find(x=>x.id===id);if(!d||
 try{const r=await fetch('https://api.microlink.io/?url='+encodeURIComponent(url)),j=await r.json(),m=j&&j.data;if(!m||!m.image||!m.image.url)return toast('No image found. Please upload one.');
 d.img=m.image.url;if(!d.title||d.title==='New deal'){d.title=(m.title||d.title||'').slice(0,120);d.slug=slugify(d.title)||d.slug}if(!d.blurb)d.blurb=(m.description||'').slice(0,160);if(!d.store)d.store=m.publisher||'';save();adm();toast('Image added from the link')}catch(e){toast('Could not read that link. Please upload an image.')}}
 
-IC.dl=SV('M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3');IC.pause=SV('M6 4h4v16H6z M14 4h4v16h-4z');IC.play=SV('M6 4l14 8-14 8V4z');IC.vol=SV('M11 5L6 9H2v6h4l5 4V5z M15.5 8.5a5 5 0 010 7 M19 5a9 9 0 010 14');IC.mute=SV('M11 5L6 9H2v6h4l5 4V5z M23 9l-6 6 M17 9l6 6');
+IC.dl=SV('M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3');IC.vol=SV('M11 5L6 9H2v6h4l5 4V5z M15.5 8.5a5 5 0 010 7 M19 5a9 9 0 010 14');IC.mute=SV('M11 5L6 9H2v6h4l5 4V5z M23 9l-6 6 M17 9l6 6');
 function muteUI(){const b=document.querySelector('.mt');if(b){b.innerHTML=CS.sound?IC.vol:IC.mute;b.setAttribute('aria-label',CS.sound?'Turn sound off':'Turn sound on')}}
 /* ===== analytics tracking (anonymous) ===== */
 const VID=(()=>{try{let v=localStorage.getItem('noxtez:vid');if(!v){v=crypto.randomUUID();localStorage.setItem('noxtez:vid',v)}return v}catch(e){return crypto.randomUUID()}})();
@@ -510,26 +755,23 @@ const wm=t=>`<span class="wm" aria-label="${esc(t)}">${[...String(t)].map(c=>c.t
 async function mfaGate(){try{const {data:a}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();if(a&&a.nextLevel==='aal2'&&a.currentLevel!=='aal2'){app.innerHTML=head()+`<main class="wrap"><div class="art" style="max-width:420px;margin:0 auto"><h1>Two-step login</h1><p class="meta">Enter the 6-digit code from your authenticator app.</p><form class="fm" data-form="mfa"><input name="c" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required><button class="btn pri">Verify</button></form></div></main>`+foot();return false}}catch(e){}return true}
 async function loadMfa(){const box=document.getElementById('mfa');if(!box)return;let f;try{f=await dbq(sb.auth.mfa.listFactors())}catch(e){box.innerHTML='<label>Two-step login</label><p class="meta">Not available right now.</p>';return}
 const on=(f.totp||[]).find(x=>x.status==='verified');box.innerHTML=on?`<label>Two-step login</label><p class="meta">On. You enter a code from your authenticator app each time you sign in.</p><div><button class="btn sm bad" data-act="mfaoff" data-id="${on.id}">Turn off</button></div>`:`<label>Two-step login</label><p class="meta">Adds a 6-digit code from an authenticator app (Google Authenticator, Authy and similar) on top of your password. Strongly recommended.</p><div><button class="btn sm pri" data-act="mfaon">Turn on</button></div>`}
-/* ===== admin: dashboard numbers + revenue ===== */
+/* ===== admin dashboard ===== */
 async function loadDash(){const box=document.getElementById('dash');if(!box)return;const days=H.dp||30;let r;
 try{r=await dbq(sb.rpc('analytics_summary',{p_days:days}))}catch(e){box.innerHTML=`<p class="meta">Could not load the numbers. Run the latest database update in Supabase, then refresh. (${esc(e.message||'')})</p>`;return}
 if(!document.getElementById('dash'))return;
 if(!r||!r.cur){box.innerHTML='<p class="meta">No data yet.</p>';return}
-const c=r.cur,p=r.prev,N=v=>Number(v||0),nf=v=>N(v).toLocaleString(),cur=S.set.currency||'$',money=v=>cur+N(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}),dur=s=>N(s)?Math.floor(N(s)/60)+'m '+String(Math.round(N(s)%60)).padStart(2,'0')+'s':'–';
+const c=r.cur,p=r.prev,N=v=>Number(v||0),nf=v=>N(v).toLocaleString(),dur=s=>N(s)?Math.floor(N(s)/60)+'m '+String(Math.round(N(s)%60)).padStart(2,'0')+'s':'–';
 const tr=(a,b)=>{a=N(a);b=N(b);if(!a&&!b)return'<i class="tr">–</i>';if(!b)return'<i class="tr up">new</i>';const d=Math.round((a-b)/b*100);return d===0?'<i class="tr">0%</i>':`<i class="tr ${d>0?'up':'dn'}">${d>0?'▲':'▼'} ${Math.abs(d)}%</i>`};
-const rpm=x=>N(x.pv)?N(x.rev_ads)/N(x.pv)*1000:0,rev=x=>N(x.rev_ads)+N(x.rev_aff)+N(x.rev_spon),pct=(a,b)=>N(b)?Math.round(N(a)/N(b)*100):0;
+const pct=(a,b)=>N(b)?Math.round(N(a)/N(b)*100):0;
 const mc=(l,v,t,sub)=>`<div class="mc"><span class="ml">${l}</span><b>${v}</b>${t||''}${sub?`<small>${sub}</small>`:''}</div>`;
 const rn=(()=>{try{return new Intl.DisplayNames(['en'],{type:'region'})}catch(e){return null}})(),cn=x=>{try{return rn?rn.of(x):x}catch(e){return x}};
-const mxd=Math.max(1,...r.daily.map(d=>N(d.pv))),est=q=>N(c.rev_ads)*(N(q.views)/Math.max(1,N(c.pv)))+N(q.direct);
+const mxd=Math.max(1,...r.daily.map(d=>N(d.pv)));
 const tbl=(h,rows,empty)=>rows.length?`<div class="report-scroll" role="region" aria-label="Report table" tabindex="0"><table><thead><tr>${h.map(x=>`<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(x=>`<tr>${x.map(y=>`<td>${y}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:`<p class="meta">${empty}</p>`;
-box.innerHTML=`<div class="mxg">${mc('Unique visitors',nf(c.uv),tr(c.uv,p.uv),`Today ${nf(r.today.uv)} · Month ${nf(r.month.uv)}`)}${mc('Page views',nf(c.pv),tr(c.pv,p.pv),`Today ${nf(r.today.pv)} · Month ${nf(r.month.pv)}`)}${mc('Returning visitors',nf(c.returning),tr(c.returning,p.returning),`${pct(c.returning,c.uv)}% of visitors`)}${mc('Avg reading time',dur(c.avg_read),tr(c.avg_read,p.avg_read))}${mc('Ad slots shown',nf(c.ad_imp),tr(c.ad_imp,p.ad_imp))}${mc('Viewable ad impressions',nf(c.ad_view),tr(c.ad_view,p.ad_view),`${pct(c.ad_view,c.ad_imp)}% viewable`)}${mc('Ad revenue',money(c.rev_ads),tr(c.rev_ads,p.rev_ads))}${mc('Page RPM',money(rpm(c)),tr(rpm(c),rpm(p)),'per 1,000 views')}${mc('Affiliate conversions',nf(c.aff_conv),tr(c.aff_conv,p.aff_conv),`${nf(c.deal_click)} deal clicks`)}${mc('Affiliate revenue',money(c.rev_aff),tr(c.rev_aff,p.rev_aff))}${mc('Revenue per article',money(r.posts.length?rev(c)/r.posts.length:0),'',`${r.posts.length} articles read`)}${mc('Sponsor clicks',nf(c.ad_click),tr(c.ad_click,p.ad_click),`CTR ${N(c.ad_imp)?(N(c.ad_click)/N(c.ad_imp)*100).toFixed(2):'0.00'}%`)}</div>
+box.innerHTML=`<div class="mxg">${mc('Unique visitors',nf(c.uv),tr(c.uv,p.uv),`Today ${nf(r.today.uv)} · Month ${nf(r.month.uv)}`)}${mc('Page views',nf(c.pv),tr(c.pv,p.pv),`Today ${nf(r.today.pv)} · Month ${nf(r.month.pv)}`)}${mc('Returning visitors',nf(c.returning),tr(c.returning,p.returning),`${pct(c.returning,c.uv)}% of visitors`)}${mc('Avg reading time',dur(c.avg_read),tr(c.avg_read,p.avg_read))}${mc('Ad slots shown',nf(c.ad_imp),tr(c.ad_imp,p.ad_imp))}${mc('Viewable ad impressions',nf(c.ad_view),tr(c.ad_view,p.ad_view),`${pct(c.ad_view,c.ad_imp)}% viewable`)}${mc('Sponsor clicks',nf(c.ad_click),tr(c.ad_click,p.ad_click),`CTR ${N(c.ad_imp)?(N(c.ad_click)/N(c.ad_imp)*100).toFixed(2):'0.00'}%`)}</div>
 <div class="panel" style="margin:12px 0"><span class="ml">Page views per day (last ${r.days} days)</span><div class="spark">${r.daily.map(d=>`<i style="height:${Math.max(3,N(d.pv)/mxd*100)}%" title="${String(d.d).slice(0,10)}: ${nf(d.pv)} views, ${nf(d.uv)} visitors"></i>`).join('')}</div></div>
 <div class="two"><div class="panel tw"><span class="ml">Visitor countries</span>${tbl(['Country','Visitors'],r.countries.map(x=>[esc(cn(x.c)),nf(x.n)]),'No country data yet.')}</div><div class="panel tw"><span class="ml">Traffic sources</span>${tbl(['Source','Visits'],r.sources.map(x=>[esc(x.s),nf(x.n)]),'No visits yet.')}</div></div>
-<div class="panel tw" style="margin:12px 0"><span class="ml">Top articles (revenue is an estimate: ad revenue shared by views, plus entries tied to the article)</span>${tbl(['Article','Views','Avg read','Est. revenue','RPM'],r.posts.map(q=>[esc(q.title),nf(q.views),dur(q.avg_read),money(est(q)),money(N(q.views)?est(q)/N(q.views)*1000:0)]),'No article views yet.')}</div>
-<div class="panel tw"><span class="ml">Sponsor and ad performance</span>${tbl(['Ad','Where','Shown','Viewable','Clicks','CTR','Sponsor revenue'],r.ads.map(a=>[esc(a.title||'(untitled)'),esc(a.slot),nf(a.imp),nf(a.vw),nf(a.clk),(N(a.imp)?(N(a.clk)/N(a.imp)*100).toFixed(2):'0.00')+'%',money(a.revenue)]),'No ads yet.')}</div>
-<p class="meta" style="margin-top:12px">Counts come from this site. “Viewable” means at least half the ad was on screen for 1 second. AdSense shows its own numbers in your AdSense account, and money is what you enter in the Revenue tab. Dates use UTC.</p>`}
-function revAdm(){setTimeout(loadRev,0);const today=new Date().toISOString().slice(0,10);return`<h2>Revenue</h2><p class="meta">Optional. Enter earnings from AdSense, affiliate networks or sponsors to see them alongside your site traffic. These figures feed the dashboard’s revenue estimates.</p><form class="panel fm" data-form="rev"><div class="row"><label>Type<select name="kind"><option value="ads">Ads (AdSense)</option><option value="affiliate">Affiliate</option><option value="sponsor">Sponsor</option></select></label><label>Date<input type="date" name="day" value="${today}" required></label><label>Amount (${esc(S.set.currency||'$')})<input type="number" name="amount" step="0.01" min="0" required></label><label>Conversions<input type="number" name="conv" min="0" value="0"></label></div><div class="row"><label>Article (optional)<select name="post"><option value="">None</option>${S.posts.map(p=>`<option value="${p.id}">${esc(p.title)}</option>`).join('')}</select></label><label>Sponsor ad (optional)<select name="ad"><option value="">None</option>${S.ads.map(a=>`<option value="${a.id}">${esc(a.title||a.slot)}</option>`).join('')}</select></label></div><label>Note<input name="note" maxlength="200"></label><div><button class="btn pri">Add entry</button></div></form><div id="revlist" class="panel tw" style="margin-top:12px"><p class="meta">Loading…</p></div>`}
-async function loadRev(){const box=document.getElementById('revlist');if(!box)return;let L;try{L=await dbq(sb.from('revenue').select('*').order('day',{ascending:false}).order('created_at',{ascending:false}).limit(60))}catch(e){box.innerHTML='<p class="meta">Could not load. Run the latest database update in Supabase first.</p>';return}
-const cur=S.set.currency||'$';box.innerHTML=L.length?`<table><tr><th>Date</th><th>Type</th><th>Amount</th><th>Conv.</th><th>Note</th><th></th></tr>${L.map(x=>`<tr><td>${esc(x.day)}</td><td>${esc(x.kind)}</td><td>${esc(cur)}${Number(x.amount).toFixed(2)}</td><td>${x.conversions||''}</td><td>${esc(x.note||'')}</td><td><button class="btn sm bad" data-act="rvdel" data-id="${x.id}">Delete</button></td></tr>`).join('')}</table>`:'<p class="meta">No entries yet.</p>'}
+<div class="panel tw" style="margin:12px 0"><span class="ml">Top articles</span>${tbl(['Article','Views','Avg read'],r.posts.map(q=>[esc(q.title),nf(q.views),dur(q.avg_read)]),'No article views yet.')}</div>
+<div class="panel tw"><span class="ml">Sponsor and ad performance</span>${tbl(['Ad','Where','Shown','Viewable','Clicks','CTR'],r.ads.map(a=>[esc(a.title||'(untitled)'),esc(a.slot),nf(a.imp),nf(a.vw),nf(a.clk),(N(a.imp)?(N(a.clk)/N(a.imp)*100).toFixed(2):'0.00')+'%']),'No ads yet.')}</div>
+<p class="meta" style="margin-top:12px">Counts come from this site. “Viewable” means at least half the ad was on screen for 1 second. AdSense reports earnings in your AdSense account. Dates use UTC.</p>`}
 
 boot();
