@@ -321,11 +321,13 @@ footer{padding:var(--s5) 0 var(--s6)}
 .reading-track.moving{scroll-snap-type:none}
 .article-rail{display:grid;gap:20px;min-width:0;width:100%;align-self:start;margin:0 auto 24px;max-width:760px}
 .article-rail .ad{margin:0;min-width:0;overflow-wrap:anywhere}
+.article-rail .google-ad{width:100%;height:auto;border-style:solid;border-radius:14px;padding-block:10px}
+.article-rail .google-ad>small{margin:0 0 8px}
 .article-rail .ad img{height:auto;max-width:100%}
 .article-layout .reading{min-width:0;overflow-wrap:anywhere}
 @media(min-width:1050px) and (pointer:fine){#car .sl{aspect-ratio:3.55/1}}
 @media(min-width:1050px){
-   .article-layout:has(.article-rail>.ad:not(.ad-unfilled)){display:grid;grid-template-columns:minmax(0,760px) minmax(250px,300px);column-gap:32px;align-items:start}
+   .article-layout:has(.article-rail>.ad:not(.ad-unfilled)){display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,28vw,336px);column-gap:32px;align-items:start}
   .article-layout .reading{margin-inline:0;width:100%}
   .article-rail{padding-top:48px;margin:0;grid-column:2;width:100%}
 }
