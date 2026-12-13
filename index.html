@@ -5,8 +5,8 @@
 <title>Noxtez</title>
 <meta name="description" content="Stories, ideas and notes from Rux.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#E9EBEF" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0B0F19" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#EDC9AF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#2A3439" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -17,9 +17,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Newsreader:opsz,wght@6..72,400..600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#E9EBEF;--sf:#F5F6F8;--ink:#171A21;--mu:#5E6573;--ln:#D3D7DE;--ac:#4F46E5;--ac2:#E4E4FA;--ok:#12805C;--bad:#C93B3B;--r:14px;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0B0F19;--sf:#161E31;--ink:#F8FAFC;--mu:#94A3B8;--ln:#26324D;--ac:#6366F1;--ac2:#1E2347;color-scheme:dark}}
-:root[data-theme=dark]{--bg:#0B0F19;--sf:#161E31;--ink:#F8FAFC;--mu:#94A3B8;--ln:#26324D;--ac:#6366F1;--ac2:#1E2347;color-scheme:dark}
+:root{--bg:#EDC9AF;--sf:#F5E2D1;--ink:#2A2118;--mu:#5E4A3A;--ln:#D6B196;--ac:#4338CA;--ac2:#F0D5BE;--onac:#fff;--ok:#0B6B49;--bad:#B42318;--r:14px;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#2A3439;--sf:#344047;--ink:#F4F6F7;--mu:#A9B6BC;--ln:#47555D;--ac:#A3ACFF;--ac2:#3A4561;--onac:#0F1226;--ok:#4ADE80;--bad:#F87171;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#2A3439;--sf:#344047;--ink:#F4F6F7;--mu:#A9B6BC;--ln:#47555D;--ac:#A3ACFF;--ac2:#3A4561;--onac:#0F1226;--ok:#4ADE80;--bad:#F87171;color-scheme:dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Bricolage Grotesque",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -36,7 +36,7 @@ nav a,nav button{padding:8px 12px;border-radius:99px;border:0;background:none;cu
 nav a:hover,nav button:hover{background:var(--ac2);color:var(--ink)}
 .btn{display:inline-flex;align-items:center;gap:6px;padding:10px 18px;border-radius:99px;border:1px solid var(--ln);background:var(--sf);cursor:pointer;font-weight:600;font-size:.92rem}
 .btn:hover{border-color:var(--ac)}
-.btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:var(--onac)}
 .btn.bad{color:var(--bad)}
 .btn.sm{padding:5px 12px;font-size:.82rem}
 .hero{display:grid;grid-template-columns:1.1fr 1fr;gap:40px;align-items:center;padding:56px 0 40px}
@@ -46,7 +46,7 @@ nav a:hover,nav button:hover{background:var(--ac2);color:var(--ink)}
 .hero .cover{aspect-ratio:4/3;border-radius:28px}
 .meta{color:var(--mu);font-size:.85rem;display:flex;flex-wrap:wrap;gap:4px 14px}
 .chip{padding:6px 14px;border-radius:99px;border:1px solid var(--ln);background:var(--sf);cursor:pointer;font-size:.88rem;font-weight:500}
-.chip.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.chip.on{background:var(--ac);color:var(--onac);border-color:var(--ac)}
 .tag{font-size:.8rem;color:var(--ac);cursor:pointer;margin-right:8px}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0 26px}
 .bar .grow{flex:1;min-width:180px}
@@ -149,7 +149,7 @@ label{font-size:.85rem;color:var(--mu);font-weight:500}
 .deal[data-act]:hover{transform:translateY(-2px);border-color:var(--ac)}
 .replies[hidden]{display:none}
 nav{margin-right:-12px}
-.dbadge{justify-self:start;padding:3px 10px;border-radius:99px;background:var(--ac);color:#fff;font-size:.72rem;font-weight:700}
+.dbadge{justify-self:start;padding:3px 10px;border-radius:99px;background:var(--ac);color:var(--onac);font-size:.72rem;font-weight:700}
 .mt{position:absolute;left:12px;bottom:12px;z-index:3;width:38px;height:38px;border-radius:50%;border:0;background:#000a;color:#fff;cursor:pointer;display:none;place-items:center}
 :root{--moon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z'/%3E%3C/svg%3E");--sun:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='4.5' fill='black'/%3E%3Cpath stroke='black' stroke-width='2' stroke-linecap='round' d='M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8'/%3E%3C/svg%3E");--ti:var(--moon)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--ti:var(--sun)}}
@@ -165,9 +165,52 @@ nav button svg{display:block;flex:none}
 .btn.back{background:#E5484D;border-color:#E5484D;color:#fff}
 .btn.back:hover{background:#CE3B40;border-color:#CE3B40}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* spacing system: 4 / 8 / 12 / 16 / 24 / 32 */
+.top .wrap{height:56px}
+.top .wrap.sr{padding-bottom:var(--s2)}
+.sr input{padding:8px 12px;font-size:.92rem;border-radius:10px}
+.car{margin:var(--s5) 0 var(--s3)}
+.bar{margin:var(--s2) 0 var(--s4)}
+.art{padding:var(--s5) 0}
+.art h1{margin:var(--s2) 0 var(--s3)}
+.art .cover{margin:var(--s4) 0}
+.acts{margin:var(--s4) 0;padding:var(--s3) 0}
+.thread{margin:var(--s3) 0}
+footer{padding:var(--s5) 0 var(--s6)}
+.adm{padding:var(--s5) 0 var(--s6);gap:var(--s5)}
+.fm{margin:var(--s3) 0}
+.ad{margin:var(--s5) 0}.grid .ad{margin:0}
+#chips{scrollbar-width:none;-ms-overflow-style:none}
+#chips::-webkit-scrollbar{display:none}
+.tl{color:inherit}
+/* wordmark */
+.wm{font-weight:800;font-size:1.02rem;letter-spacing:.16em;display:inline-flex;align-items:baseline}
+.wm i{font-style:normal;background:linear-gradient(135deg,var(--ac),#EC4899);-webkit-background-clip:text;background-clip:text;color:transparent;display:inline-block;transform:skewX(-8deg) scale(1.14);margin:0 .06em}
+.wm::after{content:"";width:.3em;height:.3em;border-radius:50%;background:var(--ac);margin-left:.16em;align-self:flex-end;margin-bottom:.12em}
+/* download-logo tooltip */
+[data-act=dlogo]{position:relative}
+[data-act=dlogo]:hover::after,[data-act=dlogo]:focus-visible::after{content:"Download logo";position:absolute;top:100%;right:0;margin-top:6px;white-space:nowrap;background:var(--ink);color:var(--bg);font-size:.75rem;padding:4px 8px;border-radius:6px;z-index:30}
+/* admin dashboard */
+.mini{margin:var(--s2) 0 var(--s3);font-size:.82rem}
+.mxg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--s2)}
+.mc{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:10px 12px;display:grid;gap:2px;align-content:start}
+.ml{font-size:.74rem;color:var(--mu);font-weight:600;letter-spacing:.02em}
+.mc b{font-size:1.3rem;letter-spacing:-.02em;line-height:1.15}
+.mc small{color:var(--mu);font-size:.72rem}
+.tr{font-style:normal;font-size:.74rem;font-weight:700;color:var(--mu)}.tr.up{color:var(--ok)}.tr.dn{color:var(--bad)}
+.spark{display:flex;align-items:flex-end;gap:2px;height:60px;margin-top:var(--s2)}
+.spark i{flex:1;background:var(--ac);opacity:.8;border-radius:2px 2px 0 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
+@media(max-width:760px){.two{grid-template-columns:1fr}}
+/* accessibility */
+.pp{position:absolute;top:12px;right:12px;z-index:3;width:34px;height:34px;border-radius:50%;border:0;background:#000a;color:#fff;cursor:pointer;display:grid;place-items:center}
+.skip{position:absolute;left:8px;top:-64px;z-index:100;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px}
+.skip:focus{top:8px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <div id="app"></div><div id="toast" hidden></div>
 <noscript>Noxtez needs JavaScript to run.</noscript>
 <script src="supabase.js"></script>
