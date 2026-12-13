@@ -794,43 +794,80 @@ function cachedDealImage(key){
     return record&&record.expires>Date.now()?record:null;
   }catch(e){return null}
 }
+const dealPreviewQueue=[];
+let activeDealPreviews=0;
+function drainDealPreviews(){
+  while(activeDealPreviews<2&&dealPreviewQueue.length){
+    activeDealPreviews++;
+    const {run,finish}=dealPreviewQueue.shift();
+    run().then(finish,()=>finish({url:null,issue:'network'})).finally(()=>{
+      activeDealPreviews--;
+      drainDealPreviews();
+    });
+  }
+}
+async function requestDealPreview(product,custom,signal){
+  const endpoint=new URL('https://api.microlink.io/');
+  endpoint.searchParams.set('url',product.href);
+  if(custom){
+    endpoint.searchParams.set('data.productImage.selector','#landingImage, #imgBlkFront, main img[itemprop=image], img[itemprop=image]');
+    endpoint.searchParams.set('data.productImage.attr','src');
+    endpoint.searchParams.set('data.productImage.type','image');
+  }
+  const response=await fetch(endpoint,{signal});
+  const payload=await response.json().catch(()=>null);
+  const code=payload?.code||payload?.error?.code;
+  if(!response.ok||payload?.status==='error')return {url:null,issue:code||'http-'+response.status};
+  const data=payload?.data||{};
+  for(const candidate of [data.productImage,data.image]){
+    const image=httpUrl(candidate?.url);
+    if(!image||image.protocol!=='https:'||candidate.width&&candidate.width<120||candidate.height&&candidate.height<120)continue;
+    if(data.logo?.url===image.href)continue;
+    return {url:image.href,issue:null};
+  }
+  return {url:null,issue:'missing'};
+}
 function findDealImage(link,force=false){
   const product=httpUrl(link);
-  if(!product)return Promise.resolve(null);
+  if(!product)return Promise.resolve({url:null,issue:'invalid'});
   product.hash='';
-  const key='noxtez:deal-image:'+product.href;
+  const key='noxtez:deal-preview-v2:'+product.href;
   if(!force){
     const cached=cachedDealImage(key);
-    if(cached)return Promise.resolve(cached.url);
+    if(cached)return Promise.resolve(cached);
   }
   if(dealImageRequests.has(key))return dealImageRequests.get(key);
-  const result=(async()=>{
-    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8500);
-    let image=null;
-    try{
-      const endpoint=new URL('https://api.microlink.io/');
-      endpoint.searchParams.set('url',product.href);
-      const productSelector='#landingImage, #imgBlkFront, main img[itemprop=image], img[itemprop=image]';
-      endpoint.searchParams.set('data.productImage.selector',productSelector);
-      endpoint.searchParams.set('data.productImage.attr','src');
-      endpoint.searchParams.set('data.productImage.type','image');
-      const response=await fetch(endpoint,{signal:controller.signal});
-      if(response.ok){
-        const payload=await response.json(),data=payload.data||{};
-        const candidates=[data.productImage,data.image];
-        for(const candidate of candidates){
-          const url=httpUrl(candidate?.url);
-          if(!url||url.protocol!=='https:'||candidate.width&&candidate.width<120||candidate.height&&candidate.height<120)continue;
-          if(data.logo?.url===url.href)continue;
-          image=url.href;break;
+  const result=new Promise(finish=>{
+    dealPreviewQueue.push({finish,run:async()=>{
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),22000);
+      let preview;
+      try{
+        preview=await requestDealPreview(product,true,controller.signal);
+        if(preview.issue==='http-400'||preview.issue==='EBADDATA'||preview.issue==='EINVALIDDATA'){
+          preview=await requestDealPreview(product,false,controller.signal);
         }
-      }
-      try{sessionStorage.setItem(key,JSON.stringify({url:image,expires:Date.now()+(image?86400000:120000)}))}catch(e){}
-    }catch(e){}finally{clearTimeout(timeout)}
-    return image;
-  })().finally(()=>dealImageRequests.delete(key));
+      }catch(e){preview={url:null,issue:controller.signal.aborted?'timeout':'network'}}
+      finally{clearTimeout(timeout)}
+      try{sessionStorage.setItem(key,JSON.stringify({...preview,expires:Date.now()+(preview.url?86400000:120000)}))}catch(e){}
+      return preview;
+    }});
+    drainDealPreviews();
+  }).finally(()=>dealImageRequests.delete(key));
   dealImageRequests.set(key,result);
   return result;
+}
+function dealImageStatus(issue){
+  if(['EPROXYNEEDED','EINTEGRATION','EAUTH','http-401','http-403'].includes(issue)){
+    return 'The preview request was blocked or needs authenticated access. You can upload a product image.';
+  }
+  if(['ERATE','ECONCURRENCY','http-429'].includes(issue)){
+    return 'The preview service reached its lookup limit. Try again later or upload an image.';
+  }
+  if(['timeout','ETIMEOUT','EBRWSRTIMEOUT','EUNREACHABLE'].includes(issue)){
+    return 'The store did not respond in time. Retry or upload a product image.';
+  }
+  if(issue==='missing')return 'The retailer page did not expose a usable preview image. Upload a product image instead.';
+  return 'The preview service could not read this link. Try the full product page URL or upload an image.';
 }
 async function dealMeta(id,link,force=false){
   const deal=S.deals.find(item=>item.id===id),url=httpUrl(link);
@@ -841,14 +878,14 @@ async function dealMeta(id,link,force=false){
   }
   if(!url||(!force&&deal.img&&(!automatic||deal.imageLink===url.href)))return;
   const ticket=beginDealImage(deal,'Looking for the product image…');
-  const image=await findDealImage(url.href,force);
+  const {url:image,issue}=await findDealImage(url.href,force);
   if(!currentDealImage(deal,ticket)||httpUrl(deal.link)?.href!==url.href)return;
   if(image){
     const imported=new URL(image);imported.hash='noxtez-product-preview';
     deal.img=imported.href;deal.imageLink=url.href;save();
     updateDealImage(deal,'Image found from the product link');
   }else{
-    updateDealImage(deal,'This store did not return a usable image. You can upload one instead.');
+    updateDealImage(deal,dealImageStatus(issue));
   }
 }
 function initDealImages(){
@@ -858,7 +895,7 @@ function initDealImages(){
     if(!deal||picture.dataset.checked)return;
     picture.dataset.checked='yes';
     const old=picture.querySelector('img');
-    const url=await findDealImage(deal.link);
+    const {url}=await findDealImage(deal.link);
     if(!url||!picture.isConnected||url===old?.src)return;
     const img=new Image();
     img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';
