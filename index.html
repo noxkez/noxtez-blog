@@ -176,6 +176,19 @@ nav button svg{display:block;flex:none}
 :root[data-theme=light] .card p{color:#6B7280;line-height:1.7}
 :root[data-theme=light] .card .breaking-badge{background:#FEF2F2;color:#DC2626;border:0}
 :root[data-theme=light] :is(.grid,.deals){gap:clamp(24px,3vw,32px)}
+:root[data-theme=dark] :is(.card,.deal){
+  background:#0A0A0A;
+  border:1px solid rgba(255,255,255,0.06);
+  border-radius:24px;
+  box-shadow:0 0 0 1px rgba(255,255,255,0.02),0 12px 32px rgba(0,0,0,0.45);
+}
+:root[data-theme=dark] .card{padding:0 0 16px}
+:root[data-theme=dark] .card>.cover{display:block;border-radius:23px 23px 0 0}
+:root[data-theme=dark] .card>:not(.cover){margin-inline:16px}
+:root[data-theme=dark] .card>.meta{font-size:14px;font-weight:500}
+:root[data-theme=dark] .card h3{color:var(--ink)}
+:root[data-theme=dark] .card p{line-height:1.7}
+:root[data-theme=dark] :is(.grid,.deals){gap:clamp(24px,3vw,32px)}
 .car{margin:var(--s5) 0 var(--s3)}
 .bar{margin:var(--s2) 0 var(--s4)}
 .art{padding:var(--s5) 0}
