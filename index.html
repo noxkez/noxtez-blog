@@ -393,12 +393,15 @@ footer{padding:var(--s5) 0 var(--s6)}
 :root[data-theme=dark] .top nav :is([data-v=deals],[data-v=about],[data-act=theme]){background:var(--sf);color:var(--ink);box-shadow:inset 0 0 0 1px var(--ln)}
 :root[data-theme=dark] .top nav :is([data-v=deals],[data-v=about],[data-act=theme]):hover{background:var(--ac2)}
 :root[data-theme=dark] .top nav [aria-current=page]{background:var(--ac2);color:var(--ink)}
-.top .head-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"logo search nav" "profile profile profile";gap:8px 14px;height:auto;padding-block:8px}
+.top .head-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"logo search search" "nav nav nav";gap:8px 14px;height:auto;padding-block:8px}
 .head-row>.logo{grid-area:logo;justify-self:start}
 .head-row>.sr{grid-area:search;min-width:0}
 .head-row>.sr input{width:100%}
-.head-row>nav{grid-area:nav;justify-self:end}
-.head-row>.profile-summary{grid-area:profile;justify-self:start}
+.top .reader-head>nav{flex:1;min-width:0;margin-right:0}
+.head-row>nav{grid-area:nav;justify-self:stretch}
+.reader-head>nav>[data-act=theme]{margin-left:auto}
+.reader-head>nav>.profile-summary{min-width:0;flex-shrink:1}
+.top .reader-head:not(.head-row){gap:16px}
 .profile-button{display:inline-flex;align-items:center;gap:7px;max-width:100%;border:1px solid var(--ln);border-radius:999px;background:var(--sf);color:var(--ink);padding:3px 8px;cursor:pointer;font:inherit;font-size:.8rem}
 .profile-button span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .profile-avatar{display:inline-grid;place-items:center;object-fit:cover;width:27px;height:27px;flex:none;border-radius:50%;background:var(--ac2);color:var(--ink);font-weight:700}
@@ -411,7 +414,7 @@ footer{padding:var(--s5) 0 var(--s6)}
 .sl .breaking-badge{color:#fff;background:#941e24;border-color:#fff9}
 :root[data-theme=dark] .breaking-badge{background:#451A1A;color:#FCA5A5;border:0}
 @media(max-width:690px){
-  .top .head-row{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"logo search" "profile nav";gap:5px 8px}
+  .top .head-row{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"logo search" "nav nav";gap:5px 8px}
   .head-row>nav{margin-right:0}
   .head-row .profile-summary{min-width:0;max-width:112px}
   .head-row nav button{padding-inline:7px}
@@ -473,6 +476,11 @@ footer{padding:var(--s5) 0 var(--s6)}
   .top .profile-button.profile-empty{width:52px;height:52px;padding:0}
   .top .profile-empty .profile-avatar svg{width:24px;height:24px}
 }
+@media(max-width:420px){
+  .top .reader-head:not(.head-row){height:auto;display:grid;gap:5px;padding-block:8px}
+  .reader-head:not(.head-row)>nav{width:100%}
+  .top .reader-head:not(.head-row){grid-template-columns:minmax(0,1fr)}
+}
 </style>
 </head>
 <body>
@@ -480,6 +488,6 @@ footer{padding:var(--s5) 0 var(--s6)}
 <div id="app"></div><div id="toast" hidden></div>
 <noscript>Noxtez needs JavaScript to run.</noscript>
 <script src="supabase.js"></script>
-<script src="app.js?v=35"></script>
+<script src="app.js?v=36"></script>
 </body>
 </html>
