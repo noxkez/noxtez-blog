@@ -5,7 +5,7 @@
 <title>Noxtez</title>
 <meta name="description" content="Stories, ideas and notes from Rux.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#EDC9AF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#E3DAC9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2A3439" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Newsreader:opsz,wght@6..72,400..600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#EDC9AF;--sf:#F5E2D1;--ink:#2A2118;--mu:#5E4A3A;--ln:#D6B196;--ac:#4338CA;--ac2:#F0D5BE;--onac:#fff;--ok:#0B6B49;--bad:#B42318;--r:14px;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root{--bg:#E3DAC9;--sf:#F1EBDF;--ink:#2A261F;--mu:#554D40;--ln:#B6A995;--ac:#4338CA;--ac2:#D7CBB7;--onac:#fff;--ok:#0B6B49;--bad:#B42318;--r:14px;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#2A3439;--sf:#344047;--ink:#F4F6F7;--mu:#A9B6BC;--ln:#47555D;--ac:#A3ACFF;--ac2:#3A4561;--onac:#0F1226;--ok:#4ADE80;--bad:#F87171;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#2A3439;--sf:#344047;--ink:#F4F6F7;--mu:#A9B6BC;--ln:#47555D;--ac:#A3ACFF;--ac2:#3A4561;--onac:#0F1226;--ok:#4ADE80;--bad:#F87171;color-scheme:dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
@@ -358,6 +358,12 @@ footer{padding:var(--s5) 0 var(--s6)}
 .sponsor-ad-copy .meta{font-size:.85rem}
 .google-ad.ad-unfilled,.article-rail:not(:has(>.ad:not(.ad-unfilled))){display:none}
 @media(min-width:1050px){.article-rail .sponsor-ad .sponsor-ad-body img{height:190px}}
+:root[data-theme=light] .top nav :is([data-v=deals],[data-v=about],[data-act=theme]){
+  background:var(--sf);color:var(--ink);font-weight:650;box-shadow:inset 0 0 0 1px var(--ln)
+}
+:root[data-theme=light] .top nav [data-act=theme]{color:var(--ac)}
+:root[data-theme=light] .top nav :is([data-v=deals],[data-v=about],[data-act=theme]):hover{background:var(--ac2)}
+:root[data-theme=light] .top nav [aria-current=page]{background:var(--ink);color:var(--sf);box-shadow:none}
 </style>
 </head>
 <body>
@@ -365,6 +371,6 @@ footer{padding:var(--s5) 0 var(--s6)}
 <div id="app"></div><div id="toast" hidden></div>
 <noscript>Noxtez needs JavaScript to run.</noscript>
 <script src="supabase.js"></script>
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>
