@@ -216,7 +216,7 @@ function md0(t){
 const rt=p=>p.body!==undefined?Math.max(1,Math.ceil(p.body.trim().split(/\s+/).length/200)):(p.mins||1);
 const vis=()=>S.posts.filter(p=>p.status==='published'||(p.status==='scheduled'&&p.date<=Date.now())).sort((a,b)=>b.date-a.date);
 const cmts=id=>S.comments.filter(c=>c.post===id&&c.ok).sort((a,b)=>a.date-b.date);
-let H={q:'',cat:'',tag:'',sort:'new',n:6,saved:false},A={tab:'dash',edit:null,d:null,pq:'',pf:'',prev:false};
+let H={q:'',cat:'',tag:'',sort:'new',saved:false},A={tab:'dash',edit:null,d:null,pq:'',pf:'',prev:false};
 const app=$('#app');
 const accent=()=>{};
 const SV=(d,f)=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" ${f?'fill="currentColor"':'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}><path d="${d}"/></svg>`;
@@ -304,7 +304,7 @@ async function installApp(){
   const instructions=appleMobile?'Open the Share menu and choose Add to Home Screen.':/Android/.test(navigator.userAgent)?'Open your browser’s ⋮ menu and choose Install app or Add to Home screen.':'Use the install icon in your browser’s address bar or choose Install Noxtez from its menu. In Safari on Mac, use File → Add to Dock.';
   modal(`<h2>Install Noxtez</h2><p>${instructions}</p><button type="button" class="btn" data-act="close">Done</button>`);
 }
-function head(s){return`<header class="top"><div class="wrap"><button class="logo" data-act="nav" data-v="home">${S.set.logo?`<img class="site-brand" src="${esc(S.set.logo)}" alt="${esc(S.set.title)}">`:wm(S.set.title)}</button><nav><button data-act="install" ${canOfferInstall()?'':'hidden'} aria-label="Install app" title="Install app">${IC.dl}</button><button data-act="nav" data-v="deals">Deals</button><button data-act="nav" data-v="about">About</button><button data-act="theme" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button></nav></div>${s?`<div class="wrap sr"><input id="q" type="search" placeholder="Search posts" aria-label="Search posts" value="${esc(H.q)}"></div>`:''}</header>`}
+function head(s){return`<header class="top"><div class="wrap"><button class="logo" data-act="nav" data-v="home">${S.set.logo?`<img class="site-brand" src="${esc(S.set.logo)}" alt="${esc(S.set.title)}">`:wm(S.set.title)}</button><nav><button data-act="install" ${canOfferInstall()?'':'hidden'} aria-label="Install app" title="Install app">${IC.dl}</button><button data-act="nav" data-v="deals"${routePath()==='/deals'?' aria-current="page"':''}>Deals</button><button data-act="nav" data-v="about"${routePath()==='/about'?' aria-current="page"':''}>About</button><button data-act="theme" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button></nav></div>${s?`<div class="wrap sr"><input id="q" type="search" placeholder="Search posts" aria-label="Search posts" value="${esc(H.q)}"></div>`:''}</header>`}
 const foot=()=>`<footer><div class="wrap"><span data-act="secret">©</span> ${new Date().getFullYear()} ${esc(S.set.title)} · Written by ${esc(S.set.author)} · <button type="button" class="logo" style="font-size:inherit;font-weight:400;color:inherit" data-act="nav" data-v="privacy">Privacy</button>${footLinks()}${canPostAlerts()?` · <button type="button" class="footer-alerts" data-act="postalerts">${postAlertsEnabled()?'Turn off post alerts':'Get post alerts'}</button>`:''}</div></footer>`;
 function card(p,lazyCover=false){return`<article class="card" data-go="${p.slug}">${lazyCover===true&&p.img?`<img class="cover reading-cover" src="${esc(p.img)}" alt="" loading="lazy" decoding="async">`:`<div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div>`}<div class="meta" style="margin-top:12px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span></div><h3><a class="tl" href="${BASE}/post/${p.slug}/">${esc(p.title)}</a></h3><p>${esc(p.excerpt)}</p></article>`}
 const allowedAdPlacement=(type,slot)=>slot==='article'?type==='google':slot==='carousel'?type!=='google':true;
@@ -371,11 +371,10 @@ if(!v.length){
   initG();return;
 }
 feed.innerHTML='<div class="grid"></div>';
-const grid=feed.firstElementChild,shown=Math.min(H.n,v.length);
+const grid=feed.firstElementChild,shown=v.length;
 const wide=matchMedia('(min-width:1050px) and (pointer:fine)').matches;
 const columns=wide?(getComputedStyle(grid).gridTemplateColumns.match(/[\d.]+px/g)||[]).length:0;
-grid.innerHTML=v.slice(0,shown).map((p,i)=>card(p)+(feedAdAfter(i+1,shown,v.length,columns)?adHtml('feed','span'):'')).join('');
-if(v.length>shown)feed.insertAdjacentHTML('beforeend','<p style="text-align:center;margin-top:30px"><button class="btn" data-act="more">Load more</button></p>');
+grid.innerHTML=v.map((p,i)=>card(p,i>=6)+(feedAdAfter(i+1,shown,v.length,columns)?adHtml('feed','span'):'')).join('');
 initG()}
 let articleRequest=0,prefetchedArticle;
 function routePath(){
@@ -570,7 +569,7 @@ addEventListener('popstate',route);
 addEventListener('scroll',()=>{const b=$('#prog');if(b){const m=document.documentElement.scrollHeight-innerHeight;b.style.width=(m>0?scrollY/m*100:0)+'%'}});
 /* EVENTS */
 document.addEventListener('input',e=>{const t=e.target;
-if(t.id==='q'){H.q=t.value;H.n=6;list()}else if(t.id==='pq'){A.pq=t.value;ptable()}
+if(t.id==='q'){H.q=t.value;list()}else if(t.id==='pq'){A.pq=t.value;ptable()}
 else if(t.dataset.f&&A.d){A.d[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.f==='title'&&!A.d.id&&!A.d.slugEdited){A.d.slug=slugify(t.value);const s=$('[data-f=slug]');if(s)s.value=A.d.slug}if(t.dataset.f==='slug')A.d.slugEdited=true}
 else if(t.dataset.s){S.set[t.dataset.s]=t.type==='checkbox'?t.checked:t.value;save()}
 else if(t.dataset.pf||t.dataset.df){const isP=!!t.dataset.pf,k=t.dataset.pf||t.dataset.df,o=(isP?S.pages:S.deals).find(x=>x.id===t.dataset.id);if(o){const old=o.title,previousLink=o.link;o[k]=t.type==='checkbox'?t.checked:t.value;if(k==='title'&&o.title.trim()&&(!o.slug||o.slug===slugify(old)||o.slug.startsWith(isP?'new-page':'new-deal-'))){const candidate=slugify(o.title);if(isP||!S.deals.some(deal=>deal!==o&&deal.slug===candidate))o.slug=candidate;const si=document.querySelector((isP?'[data-pf=slug]':'[data-df=slug]')+'[data-id="'+o.id+'"]');if(si)si.value=o.slug}
@@ -673,7 +672,7 @@ commentcancel(){const form=el.closest('form');const reply=form.closest('.reply-e
 async nav(){
 if(ADMIN&&routePath()==='/admin'&&A.tab==='deals'){try{await queueSave()}catch(e){return toast('Save failed: '+(e.message||e))}}
 if(v==='deals')H.dcat='';
-if(v==='home'){Object.assign(H,{q:'',cat:'',tag:'',saved:false,n:6});if(location.pathname===BASE+'/'){home();scrollTo(0,0);return}}go(v==='home'?'/':'/'+v)},
+if(v==='home'){Object.assign(H,{q:'',cat:'',tag:'',saved:false});if(location.pathname===BASE+'/'){home();scrollTo(0,0);return}}go(v==='home'?'/':'/'+v)},
 secret(){window.sn=(window.sn||0)+1;clearTimeout(window.st);window.st=setTimeout(()=>window.sn=0,2000);if(window.sn>=5){window.sn=0;go('/admin')}},
 cd(){slide(+v);play()},
 adadd(){
@@ -740,8 +739,8 @@ dlrm(){const d=S.deals.find(item=>item.id===id);if(!d)return;beginDealImage(d,'I
 async logout(){await sb.auth.signOut();location.href=BASE+'/'},
 install(){if(IP){IP.prompt();IP=null;el.remove()}},
 theme(){const r=document.documentElement,d=r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches);r.dataset.theme=d?'light':'dark';try{localStorage.setItem('noxtez:theme',r.dataset.theme)}catch(e){}},
-cat(){H.cat=v;H.tag='';H.saved=false;H.n=6;chips();list()},saved(){H.saved=!H.saved;H.cat='';H.tag='';chips();list()},more(){H.n+=6;list()},
-tag(){H.tag=v;H.cat='';H.saved=false;H.n=6;go('/')},
+cat(){H.cat=v;H.tag='';H.saved=false;chips();list()},saved(){H.saved=!H.saved;H.cat='';H.tag='';chips();list()},
+tag(){H.tag=v;H.cat='';H.saved=false;go('/')},
 like(){const L=lk('fieldnotes:liked'),p=P(),i=L.indexOf(id);if(i<0){L.push(id);p.likes++}else{L.splice(i,1);p.likes--}lk('fieldnotes:liked',L);sb.rpc('add_like',{p_id:id,p_delta:i<0?1:-1}).then(()=>{});el.querySelector('span').textContent=p.likes;el.classList.toggle('pri',i<0)},
 save(){const L=lk('fieldnotes:saved'),i=L.indexOf(id);i<0?L.push(id):L.splice(i,1);lk('fieldnotes:saved',L);el.classList.toggle('pri',i<0);toast(i<0?'Saved for later':'Removed from saved')},
 async copy(){await copySiteLink(location.href,'Link copied')},
