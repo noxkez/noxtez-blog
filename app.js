@@ -22,7 +22,11 @@ const toSet=()=>{const o={title:S.set.title,tagline:S.set.tagline,author:S.set.a
 const fromSet=r=>{const o={title:r.title,tagline:r.tagline,author:r.author,bio:r.bio,adsense:r.adsense,moderate:r.moderate,ph:r.placeholders};if(r.logo_url!==undefined)o.logo=r.logo_url||'';if(r.currency!==undefined)o.currency=r.currency;return o};
 const dbq=async p=>{const {data,error}=await p;if(error)throw error;return data};
 async function loadPublic(){const [s,c,a,p,pg,dl]=await Promise.all([dbq(sb.from('settings').select('*').eq('id',1).maybeSingle()),dbq(sb.from('categories').select('name').order('name')),dbq(sb.from('ads').select('*').eq('active',true)),dbq(sb.from('posts').select(PCOLS).order('published_at',{ascending:false}).limit(200)),dbq(sb.from('pages').select('*').order('created_at')).catch(()=>[]),dbq(sb.from('deals').select('*').eq('active',true).order('created_at',{ascending:false})).catch(()=>[])]);
-if(s)S.set=fromSet(s);S.cats=c.map(x=>x.name);S.ads=a.map(fromAd);S.posts=p.map(fromPost);S.pages=pg.map(fromPage);S.deals=dl.map(fromDeal)}
+if(s)S.set=fromSet(s);S.cats=c.map(x=>x.name);S.ads=a.map(fromAd);S.posts=p.map(fromPost);S.pages=pg.map(fromPage);S.deals=dl.map(fromDeal);
+try{
+  sessionStorage.setItem('noxtez:public-feed',JSON.stringify({savedAt:Date.now(),set:S.set,cats:S.cats,ads:S.ads,posts:vis(),pages:S.pages.filter(page=>page.pub),deals:S.deals}));
+}catch(e){}
+}
 async function loadAll(){const [s,c,a,p,m,pg,dl]=await Promise.all([dbq(sb.from('settings').select('*').eq('id',1).maybeSingle()),dbq(sb.from('categories').select('name').order('created_at')),dbq(sb.from('ads').select('*').order('created_at')),dbq(sb.from('posts').select('*').order('published_at',{ascending:false}).limit(1000)),dbq(sb.from('comments').select('*').order('created_at',{ascending:false}).limit(2000)),dbq(sb.from('pages').select('*').order('created_at')).catch(()=>[]),dbq(sb.from('deals').select('*').order('created_at',{ascending:false})).catch(()=>[])]);
 if(s)S.set=fromSet(s);S.cats=c.map(x=>x.name);S.ads=a.map(fromAd);S.posts=p.map(fromPost);S.comments=m.map(fromCom);S.pages=pg.map(fromPage);S.deals=dl.map(fromDeal)}
 async function fetchPost(slug){
@@ -69,8 +73,15 @@ async function boot(){
     const slug=initialPath.slice(6);
     const result=fetchPost(slug).then(post=>({post}),error=>({error}));
     prefetchedArticle={slug,result};
-    if(!app.hasAttribute('data-pre'))articleLoading();
-  }else if(!app.hasAttribute('data-pre'))app.innerHTML=head()+foot();
+  }else if(initialPath==='/'&&!app.hasAttribute('data-pre')){
+    let cached;
+    try{cached=JSON.parse(sessionStorage.getItem('noxtez:public-feed')||'null')}catch(e){}
+    if(cached&&Date.now()-cached.savedAt<120000&&Array.isArray(cached.posts)&&cached.posts.length){
+      const {set,cats,ads,posts,pages,deals}=cached;
+      Object.assign(S,{set,cats,ads,posts,pages,deals});
+      home();
+    }
+  }
 const init=(async()=>{const {data:{session}}=await sb.auth.getSession();if(session&&await isAdmin())ADMIN=true;await(ADMIN?loadAll():loadPublic());SNAP=snapOf()})(),t0=Date.now();
 await Promise.race([init.catch(()=>{}),new Promise(r=>setTimeout(r,6000))]);
 route();init.then(()=>{if(Date.now()-t0>=6000&&!routePath().startsWith('/post/'))route()},()=>toast('Could not load the site'));
@@ -99,17 +110,22 @@ x:SV('M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1
 li:SV('M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z',1)};
 const ib=(a,v,id,l,ic,c)=>`<button type="button" class="btn ib ${c||''}" data-act="${a}"${v?` data-v="${v}"`:''}${id?` data-id="${id}"`:''} aria-label="${l}" title="${l}">${IC[ic]}</button>`;
 let installPrompt, appInstalled=false;
+try{appInstalled=localStorage.getItem('noxtez:installed')==='yes'}catch(e){}
+function rememberInstallation(value){
+  appInstalled=value;
+  try{if(value)localStorage.setItem('noxtez:installed','yes');else localStorage.removeItem('noxtez:installed')}catch(e){}
+}
 const appMode=matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)');
 const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-const canOfferInstall=()=>!appInstalled&&!appMode.matches&&!navigator.standalone&&(installPrompt||appleMobile);
+const canOfferInstall=()=>!appInstalled&&!appMode.matches&&!navigator.standalone;
 function refreshInstall(){document.querySelectorAll('[data-act=install]').forEach(button=>button.hidden=!canOfferInstall())}
 addEventListener('beforeinstallprompt', event=>{
   event.preventDefault();
-  appInstalled=false;
+  rememberInstallation(false);
   installPrompt=event;
   refreshInstall();
 });
-addEventListener('appinstalled', ()=>{appInstalled=true;installPrompt=null;refreshInstall()});
+addEventListener('appinstalled', ()=>{rememberInstallation(true);installPrompt=null;refreshInstall()});
 appMode.addEventListener?.('change',refreshInstall);
 async function installApp(){
   if(!canOfferInstall())return;
@@ -118,15 +134,16 @@ async function installApp(){
     try{
       await prompt.prompt();
       const choice=await prompt.userChoice;
-      if(choice?.outcome==='accepted')appInstalled=true;
-    }catch(e){toast('Use the browser menu to install Noxtez')}
-    if(installPrompt===prompt)installPrompt=null;
-    refreshInstall();
-    return;
+      if(choice?.outcome==='accepted')rememberInstallation(true);
+      if(installPrompt===prompt)installPrompt=null;
+      refreshInstall();
+      return;
+    }catch(e){if(installPrompt===prompt)installPrompt=null}
   }
-  modal(`<h2>Install Noxtez</h2><p>Open the Share menu and tap Add to Home Screen.</p><button type="button" class="btn" data-act="close">Done</button>`);
+  const instructions=appleMobile?'Open the Share menu and choose Add to Home Screen.':/Android/.test(navigator.userAgent)?'Open your browser’s ⋮ menu and choose Install app or Add to Home screen.':'Use the install icon in your browser’s address bar or choose Install Noxtez from its menu. In Safari on Mac, use File → Add to Dock.';
+  modal(`<h2>Install Noxtez</h2><p>${instructions}</p><button type="button" class="btn" data-act="close">Done</button>`);
 }
-function head(s){return`<header class="top"><div class="wrap"><button class="logo" data-act="nav" data-v="home">${wm(S.set.title)}</button><nav><button data-act="install" ${canOfferInstall()?'':'hidden'} aria-label="Install app" title="Install app">${IC.dl}</button>${S.deals.some(live)?'<button data-act="nav" data-v="deals">Deals</button>':''}<button data-act="nav" data-v="about">About</button><button data-act="theme" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button></nav></div>${s?`<div class="wrap sr"><input id="q" type="search" placeholder="Search posts" aria-label="Search posts" value="${esc(H.q)}"></div>`:''}</header>`}
+function head(s){return`<header class="top"><div class="wrap"><button class="logo" data-act="nav" data-v="home">${wm(S.set.title)}</button><nav><button data-act="install" ${canOfferInstall()?'':'hidden'} aria-label="Install app" title="Install app">${IC.dl}<span class="install-label">Install</span></button>${S.deals.some(live)?'<button data-act="nav" data-v="deals">Deals</button>':''}<button data-act="nav" data-v="about">About</button><button data-act="theme" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button></nav></div>${s?`<div class="wrap sr"><input id="q" type="search" placeholder="Search posts" aria-label="Search posts" value="${esc(H.q)}"></div>`:''}</header>`}
 const foot=()=>`<footer><div class="wrap"><span data-act="secret">©</span> ${new Date().getFullYear()} ${esc(S.set.title)} · Written by ${esc(S.set.author)} · <button type="button" class="logo" style="font-size:inherit;font-weight:400;color:inherit" data-act="nav" data-v="privacy">Privacy</button>${footLinks()}</div></footer>`;
 function card(p){return`<article class="card" data-go="${p.slug}"><div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div><div class="meta" style="margin-top:12px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span></div><h3><a class="tl" href="${BASE}/post/${p.slug}/">${esc(p.title)}</a></h3><p>${esc(p.excerpt)}</p></article>`}
 function adHtml(slot,cls){const L=S.ads.filter(a=>a.slot===slot&&a.on&&(a.type==='google'?slot!=='carousel'&&/^\d+$/.test(a.unit)&&/^ca-pub-\d+$/.test(S.set.adsense):(a.title||a.img)));if(!L.length)return S.set.ph===false?'':`<div class="ad ${cls||''}" style="cursor:default"><small>Advertisement</small><b>Your ad here</b><span class="meta" style="justify-content:center">This spot is free. Add an ad in Admin → Ads.</span></div>`;const a=L[Math.floor(Math.random()*L.length)];if(a.type==='google')return`<div class="ad google-ad ${cls||''}" data-adid="${a.id}" data-slot="${slot}" style="cursor:default"><small>Advertisement</small><ins class="adsbygoogle" style="display:block" data-ad-client="${esc(S.set.adsense)}" data-ad-slot="${esc(a.unit)}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>`;return`<button type="button" class="ad ${cls||''}" data-ad="${a.id}" data-slot="${slot}"><small>Advertisement</small>${a.img?`<img src="${a.img}" alt="${esc(a.title)}">`:''}<b>${esc(a.title)}</b><span class="meta" style="justify-content:center">${esc(a.text)}</span></button>`}
@@ -148,9 +165,6 @@ function list(){const sv=lk('fieldnotes:saved'),q=H.q.toLowerCase();let v=vis().
 v.sort((a,b)=>H.sort==='old'?a.date-b.date:H.sort==='pop'?b.views-a.views:H.sort==='like'?b.likes-a.likes:b.date-a.date);
 $('#list').innerHTML=v.length?`<div class="grid">${v.slice(0,H.n).map((p,i,a)=>card(p)+(((((i+1)%3===0)||(a.length<=3&&i===0&&a.length>1))&&i<a.length-1)?adHtml('feed','span'):'')).join('')}</div>${v.length>H.n?'<p style="text-align:center;margin-top:30px"><button class="btn" data-act="more">Load more</button></p>':''}`:`<div class="empty"><h3>No posts found</h3><p>Try another search or clear the filters.</p></div>`;initG()}
 let articleRequest=0,prefetchedArticle;
-function articleLoading(){
-  app.innerHTML=head()+`<main class="wrap"><div class="art reading article-skeleton" role="status"><span class="vh">Loading article</span><div></div><div></div><div></div></div></main>`+foot();
-}
 function routePath(){
   const pathname=location.pathname;
   const raw=BASE&&(pathname===BASE||pathname.startsWith(BASE+'/'))?pathname.slice(BASE.length):pathname;
@@ -164,8 +178,6 @@ async function post(slug){
   let p=S.posts.find(x=>x.slug===slug&&x.body!=null);
   const fallback=(title,body)=>head()+`<main class="wrap"><div class="art reading"><h1>${title}</h1>${body}<p><button class="btn" data-act="nav" data-v="home">All posts</button></p></div></main>`+foot();
   if(!p){
-    if(!app.hasAttribute('data-pre'))articleLoading();
-    scrollTo(0,0);
     try{
       if(prefetchedArticle?.slug===slug){
         const pending=prefetchedArticle.result;
@@ -193,7 +205,7 @@ const liked=lk('fieldnotes:liked').includes(p.id),sv=lk('fieldnotes:saved').incl
 seo(p.title+' — '+S.set.title,(p.meta||p.excerpt||'').slice(0,160),p.img);ld({'@context':'https://schema.org','@type':'BlogPosting',headline:p.title,description:(p.meta||p.excerpt||'').slice(0,160),image:p.img?[p.img]:undefined,datePublished:new Date(p.date).toISOString(),author:{'@type':'Person',name:S.set.author},publisher:{'@type':'Organization',name:S.set.title,logo:S.set.logo?{'@type':'ImageObject',url:S.set.logo}:undefined},mainEntityOfPage:location.origin+location.pathname.replace(/\/?$/,'/'),keywords:(p.tags||[]).join(', ')});
 app.innerHTML=`<div id="prog"></div>`+head()+`<main class="wrap"><article class="art reading"><button class="btn back sm" data-act="nav" data-v="home">← All posts</button><div class="meta" style="margin-top:14px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span><span>${p.views} views</span></div><h1>${esc(p.title)}</h1><div class="meta">By ${esc(S.set.author)}</div><div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div><div class="prose">${md(p.body)}</div>${adHtml('article')}<div style="margin-top:24px">${p.tags.map(t=>`<span class="tag" data-act="tag" data-v="${esc(t)}">#${esc(t)}</span>`).join('')}</div>
 <div class="acts"><button type="button" class="btn ${liked?'pri':''}" data-act="like" data-id="${p.id}" aria-label="Like">${IC.heart}<span>${p.likes}</span></button>${ib('save','',p.id,'Save for later','mark',sv?'pri':'')}${ib('copy','','','Copy link','link')}${navigator.share?ib('sh','native',p.id,'Share','share'):''}${ib('sh','wa',p.id,'Share on WhatsApp','wa','wa')}${ib('sh','tg',p.id,'Share on Telegram','tg','tg')}${ib('sh','fb',p.id,'Share on Facebook','fb','fb')}${ib('sh','x',p.id,'Share on X','x')}${ib('sh','li',p.id,'Share on LinkedIn','li','li')}</div>
-<section id="comments" class="discussion">${commentSection(p)}</section>
+<section id="comments" class="discussion" aria-labelledby="comments-title">${commentSection(p)}</section>
 </article>${rel.length?`<h3>Keep reading</h3><div class="grid">${rel.map(card).join('')}</div>`:''}${adHtml('bottom')}</main>`+foot();scrollTo(0,0);pv({post_id:p.id});readStart(p.id);initG();loadComments(p.id).then(()=>{
   const section=$('#comments');
   if(isCurrent()&&section)renderThreads(section,p);
@@ -206,7 +218,7 @@ app.innerHTML=`<header class="top"><div class="wrap"><span class="logo">Admin</s
 function dash(){setTimeout(loadDash,0);const P=S.posts;return`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Dashboard</h2><div class="row">${[7,30,90].map(n=>`<button class="chip ${(H.dp||30)===n?'on':''}" data-act="dp" data-v="${n}">${n} days</button>`).join('')}</div></div><p class="meta mini">${[[P.length,'posts'],[P.filter(p=>p.status==='published').length,'published'],[P.filter(p=>p.status==='draft').length,'drafts'],[S.comments.length,'comments'],[S.ads.filter(a=>a.on).length,'live ads'],[S.deals.reduce((n,d)=>n+(d.clicks||0),0),'deal clicks']].map(([n,l])=>`<b>${n}</b> ${l}`).join(' · ')}</p><div id="dash"><p class="meta">Loading numbers…</p></div>`}
 function posts(){return`<div class="row" style="justify-content:space-between"><h2>Posts</h2><button class="btn pri" data-act="new">New post</button></div><div class="row"><input id="pq" placeholder="Search posts" value="${esc(A.pq)}" style="flex:1;min-width:160px" aria-label="Search posts"><select id="pf" aria-label="Status"><option value="">All statuses</option><option>published</option><option>draft</option><option>scheduled</option></select></div><div class="panel tw" style="margin-top:14px" id="pt"></div>`}
 function ptable(){$('#pf').value=A.pf;const q=A.pq.toLowerCase(),v=S.posts.filter(p=>(!A.pf||p.status===A.pf)&&(!q||p.title.toLowerCase().includes(q))).sort((a,b)=>b.date-a.date);
-$('#pt').innerHTML=v.length?`<table><tr><th>Title</th><th>Status</th><th>Category</th><th>Views</th><th>Date</th><th>Actions</th></tr>${v.map(p=>`<tr><td><b>${p.featured?'★ ':''}${esc(p.title)}</b></td><td><span class="st ${p.status}">${p.status}</span></td><td>${esc(p.cat)}</td><td>${p.views}</td><td>${fmt(p.date)}</td><td><div class="row"><button class="btn sm" data-act="ed" data-id="${p.id}">Edit</button><button class="btn sm" data-act="vw" data-id="${p.id}">View</button><button class="btn sm" data-act="ft" data-id="${p.id}">${p.featured?'Unfeature':'Feature'}</button><button class="btn sm" data-act="pub" data-id="${p.id}">${p.status==='published'?'Unpublish':'Publish'}</button><button class="btn sm" data-act="dup" data-id="${p.id}">Duplicate</button><button class="btn sm bad" data-act="del" data-id="${p.id}">Delete</button></div></td></tr>`).join('')}</table>`:'<p class="empty">No posts match. Create one with New post.</p>'}
+$('#pt').innerHTML=v.length?`<table class="post-table"><thead><tr><th scope="col">Title</th><th scope="col">Status</th><th scope="col">Category</th><th scope="col">Views</th><th scope="col">Date</th><th scope="col">Actions</th></tr></thead><tbody>${v.map(p=>`<tr><td class="post-title"><b>${p.featured?'★ ':''}${esc(p.title)}</b></td><td class="post-status"><span class="st ${p.status}">${p.status}</span></td><td><span class="post-field">Category</span>${esc(p.cat||'Uncategorized')}</td><td><span class="post-field">Views</span>${p.views}</td><td><span class="post-field">Date</span>${fmt(p.date)}</td><td class="post-actions"><div class="row"><button class="btn sm" data-act="ed" data-id="${p.id}">Edit</button><button class="btn sm" data-act="vw" data-id="${p.id}">View</button><button class="btn sm" data-act="ft" data-id="${p.id}">${p.featured?'Unfeature':'Feature'}</button><button class="btn sm" data-act="pub" data-id="${p.id}">${p.status==='published'?'Unpublish':'Publish'}</button><button class="btn sm" data-act="dup" data-id="${p.id}">Duplicate</button><button class="btn sm bad" data-act="del" data-id="${p.id}">Delete</button></div></td></tr>`).join('')}</tbody></table>`:'<p class="empty">No posts match. Create one with New post.</p>'}
 const dl=ms=>new Date(ms-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16);
 function blank(){return{id:null,title:'',slug:'',excerpt:'',body:'',cat:S.cats[0]||'',tags:'',date:dl(Date.now()),featured:false,cover:0,img:'',meta:''}}
 function editor(){const d=A.d||(A.d=blank());
@@ -250,18 +262,26 @@ if(k==='mfa'){const b=f.querySelector('button');b.disabled=true;(async()=>{try{c
 if(k==='mfaenroll'){(async()=>{const {error}=await sb.auth.mfa.challengeAndVerify({factorId:f.dataset.fid,code:f.elements.c.value.trim()});if(error)return toast('That code did not work');toast('Two-step login is on');loadMfa()})()}
 if(k==='rev'){const row={kind:f.elements.kind.value,day:f.elements.day.value,amount:+f.elements.amount.value,conversions:+f.elements.conv.value||0,post_id:f.elements.post.value||null,ad_id:f.elements.ad.value||null,note:f.elements.note.value.trim()};Promise.resolve(sb.from('revenue').insert(row)).then(({error})=>{if(error)return toast('Could not save: '+error.message);toast('Entry added');f.reset();loadRev()})}
 if(k==='cm'){
-  const b=f.querySelector('[type=submit]'),id=f.dataset.id,row={post_id:id,name:v('n'),body:v('t')};
+  const b=f.querySelector('[type=submit]'),id=f.dataset.id,row={post_id:id,name:commentName()||v('n'),body:v('t')};
   if(!row.name||!row.body)return;
   if(f.dataset.parent)row.parent_id=f.dataset.parent;
   b.disabled=true;
   Promise.resolve(sb.from('comments').insert(row)).then(async({error})=>{
     if(error)throw error;
-    try{localStorage.setItem('noxtez:comment-name',row.name)}catch(e){}
+    rememberCommentName(row.name);
     toast('Comment submitted');
     if(!f.isConnected)return;
     const section=f.closest('#comments');
-    if(row.parent_id)H.open=row.parent_id;
-    else{f.reset();f.querySelector('[name=n]').value=row.name;f.querySelector('.compose-fields').hidden=true}
+    if(row.parent_id){
+      let parent=S.comments.find(c=>c.id===row.parent_id);
+      for(let i=0;parent?.parent&&i<100;i++){
+        const ancestor=S.comments.find(c=>c.id===parent.parent);
+        if(!ancestor)break;
+        parent=ancestor;
+      }
+      H.open=parent?.id||row.parent_id;
+    }else{f.reset();f.querySelector('.compose-fields').hidden=true}
+    section.querySelectorAll('input[name=n]').forEach(input=>input.remove());
     const reply=f.closest('.reply-editor');
     if(reply)reply.replaceChildren();
     await loadComments(id);
@@ -355,7 +375,7 @@ const DISC='Some links here are affiliate links. If you buy through them we may 
 const PT={about:['About','## About me\n\nTell visitors who you are. Add a photo with the Add image button, and links like [My channel](https://example.com).'],contact:['Contact Us','## Get in touch\n\nWe would love to hear from you.\n\n**Email:** add-your-email@example.com\n\nWe usually reply within 2 to 3 days.'],terms:['Terms of Service','## Terms\n\nBy using this site you agree to these terms.\n\nContent is for general information only. We are not responsible for third-party sites we link to.'],'affiliate-disclosure':['Affiliate Disclosure','## Affiliate disclosure\n\nSome links on this site are affiliate links. If you buy through them we may earn a commission at no extra cost to you. This never changes our opinion or our recommendations.']};
 const footLinks=()=>S.pages.filter(p=>p.foot&&p.pub&&p.slug!=='privacy').map(p=>` · <button type="button" class="logo" style="font-size:inherit;font-weight:400;color:inherit" data-act="nav" data-v="${esc(p.slug)}">${esc(p.title)}</button>`).join('');
 function pageView(p){seo(p.title+' — '+S.set.title,(p.body||'').replace(/[#*>`\[\]]/g,'').slice(0,150),null);app.innerHTML=head()+`<main class="wrap"><div class="art"><h1>${esc(p.title)}</h1><div class="prose">${md(p.body||'')}</div></div>${p.slug==='about'?'':adHtml('bottom')}</main>`+foot();scrollTo(0,0);initG()}
-const dealHtml=(d,inline)=>`<div class="deal${inline?' inline':''}" data-act="deal" data-id="${d.id}" role="link" tabindex="0"><div class="dimg" style="background:${d.img?`url(${esc(d.img)}) center/cover`:cov({cover:d.cover||0})}"></div><div class="dbody">${d.badge?`<span class="dbadge">${esc(d.badge)}</span>`:''}<b>${esc(d.title)}</b><span class="meta">${esc(d.blurb)}</span><div class="row"><span class="price">${esc(d.price)}</span>${d.old?`<s class="meta">${esc(d.old)}</s>`:''}${d.store?`<span class="meta">at ${esc(d.store)}</span>`:''}</div><div class="row"><button type="button" class="btn pri sm" data-act="deal" data-id="${d.id}">Get this deal</button><small class="meta">Affiliate link</small></div></div></div>`;
+const dealHtml=(d,inline)=>`<div class="deal${inline?' inline':''}" data-act="deal" data-id="${d.id}" role="link" tabindex="0">${d.img?`<div class="dimg"><img src="${esc(d.img)}" alt="" loading="lazy" decoding="async"></div>`:`<div class="dimg" style="background:${cov({cover:d.cover||0})}"></div>`}<div class="dbody">${d.badge?`<span class="dbadge">${esc(d.badge)}</span>`:''}<b>${esc(d.title)}</b><span class="meta">${esc(d.blurb)}</span><div class="row"><span class="price">${esc(d.price)}</span>${d.old?`<s class="meta">${esc(d.old)}</s>`:''}${d.store?`<span class="meta">at ${esc(d.store)}</span>`:''}</div><div class="row"><button type="button" class="btn pri sm" data-act="deal" data-id="${d.id}">Get this deal</button><small class="meta">Affiliate link</small></div></div></div>`;
 const dealCard=slug=>{const d=S.deals.find(x=>x.slug===slug&&live(x));return d?dealHtml(d,true):''};
 function md(t){const r=md0(t);return r.includes('class="deal inline"')?`<p class="meta">Affiliate disclosure: ${DISC}</p>`+r:r}
 function dealStrip(){const L=S.deals.filter(d=>live(d)&&d.featured).slice(0,4);if(!L.length)return'';return`<section style="margin:26px 0"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Top picks</h3><button class="btn sm" data-act="nav" data-v="deals">All deals</button></div><p class="meta" style="margin:4px 0 12px">${DISC}</p><div class="deals">${L.map(d=>dealHtml(d)).join('')}</div></section>`}
@@ -368,26 +388,35 @@ return`<div class="row" style="justify-content:space-between"><h2>Deals (affilia
 
 /* ===== replies, video slides, auto product image ===== */
 const avc=n=>PAL[[...String(n)].reduce((t,c)=>t+c.charCodeAt(0),0)%6][0];
+let savedCommentName='';
+function commentName(){
+  if(!savedCommentName)try{savedCommentName=(localStorage.getItem('noxtez:comment-name')||'').trim().slice(0,40)}catch(e){}
+  return savedCommentName;
+}
+function rememberCommentName(name){
+  savedCommentName=name;
+  try{localStorage.setItem('noxtez:comment-name',name)}catch(e){}
+}
+function commentTag(name){return '@'+String(name||'').trim().replace(/^@+/,'').replace(/\s+/g,'_')}
 function commentForm(postId,reply){
-  let name='';
-  try{name=localStorage.getItem('noxtez:comment-name')||''}catch(e){}
-  return `<form class="comment-editor" data-form="cm" data-id="${postId}" ${reply?`data-parent="${reply.parent||reply.id}"`:''}>
-    ${reply?'':'<span class="comment-avatar compose-avatar" aria-hidden="true">+</span>'}
-    <div class="compose-body"><textarea name="t" rows="1" required maxlength="800" placeholder="${reply?`Reply to ${esc(reply.name)}…`:'Add a comment…'}" aria-label="${reply?'Reply':'Comment'}"></textarea>
-    <div class="compose-fields" ${reply?'':'hidden'}><input name="n" required maxlength="40" autocomplete="nickname" placeholder="Your name" aria-label="Your name" value="${esc(name)}"><div class="compose-actions"><button type="button" class="comment-action" data-act="commentcancel">Cancel</button><button type="submit" class="btn pri sm">${reply?'Reply':'Comment'}</button></div></div></div>
+  const name=commentName();
+  return `<form class="comment-editor" data-form="cm" data-id="${postId}" ${reply?`data-parent="${reply.id}"`:''}>
+    ${reply?'':`<span class="comment-avatar compose-avatar" aria-hidden="true">${name?esc(name[0].toUpperCase()):'+'}</span>`}
+    <div class="compose-body"><textarea name="t" rows="1" required maxlength="800" placeholder="${reply?`Reply to ${esc(commentTag(reply.name))}…`:'Add a comment…'}" aria-label="${reply?'Reply':'Comment'}"></textarea>
+    <div class="compose-fields" ${reply?'':'hidden'}>${name?'':'<input name="n" required maxlength="40" autocomplete="nickname" placeholder="Choose a username" aria-label="Username">'}<div class="compose-actions"><button type="button" class="comment-action" data-act="commentcancel">Cancel</button><button type="submit" class="btn pri sm">${reply?'Reply':'Comment'}</button></div></div></div>
   </form>`;
 }
 document.addEventListener('focusin', e=>{
   if(e.target.matches('.comment-editor textarea'))e.target.closest('form').querySelector('.compose-fields').hidden=false;
 });
-function commentSection(p){return `<h2>Comments <span data-comment-count>${cmts(p.id).length}</span></h2>${commentForm(p.id)}<div data-comment-threads>${threads(p)}</div>`}
+function commentSection(p){return `<h2 id="comments-title">Comments <span data-comment-count>${cmts(p.id).length}</span></h2>${commentForm(p.id)}<div data-comment-threads>${threads(p)}</div>`}
 function renderThreads(section,p){
   section.querySelector('[data-comment-count]').textContent=cmts(p.id).length;
   const container=section.querySelector('[data-comment-threads]');
   if(!container.querySelector('form'))container.innerHTML=threads(p);
 }
 function threads(p){
-  const comments=cmts(p.id), byId=new Set(comments.map(c=>c.id)), replies=new Map();
+  const comments=cmts(p.id), byId=new Map(comments.map(c=>[c.id,c])), replies=new Map();
   const roots=[];
   for(const c of comments){
     if(!c.parent||!byId.has(c.parent)){roots.push(c);continue}
@@ -396,12 +425,12 @@ function threads(p){
   }
   function thread(c,depth=0){
     const children=replies.get(c.id)||[], open=H.open===c.id||depth>0;
-    const initial=esc((c.name||'?').trim().charAt(0).toUpperCase());
-    return `<div class="thread ${depth?'thread-sub':''}"><div class="comment-entry">
+    const initial=esc((c.name||'?').trim().charAt(0).toUpperCase()),parent=byId.get(c.parent);
+    return `<div class="thread ${depth?'thread-sub':''}${depth>=2?' thread-flat':''}"><div class="comment-entry">
       <span class="comment-avatar" style="background:${avc(c.name)}" aria-hidden="true">${initial}</span>
       <div class="comment-content"><div class="comment-by"><b>${esc(c.name)}</b><span>${fmt(c.date)}</span></div>
-      <p>${esc(c.text)}</p><button type="button" class="comment-action" data-act="reply" data-id="${c.id}">Reply</button><div class="reply-editor" id="rf-${c.id}"></div></div>
-    </div>${children.length&&depth<8?`<div class="thread-branch"><button type="button" class="comment-action thread-toggle" aria-expanded="${open}" aria-controls="rp-${c.id}" data-act="tr" data-id="${c.id}" data-count="${children.length}">${open?'Hide':'View'} ${children.length} repl${children.length===1?'y':'ies'}</button><div class="thread-children" id="rp-${c.id}" ${open?'':'hidden'}>${children.map(x=>thread(x,depth+1)).join('')}</div></div>`:''}</div>`;
+      <p>${parent?`<span class="comment-mention">${esc(commentTag(parent.name))}</span> `:''}${esc(c.text)}</p><button type="button" class="comment-action" data-act="reply" data-id="${c.id}">Reply</button><div class="reply-editor" id="rf-${c.id}"></div></div>
+    </div>${children.length?`<div class="thread-branch"><button type="button" class="comment-action thread-toggle" aria-expanded="${open}" aria-controls="rp-${c.id}" data-act="tr" data-id="${c.id}" data-count="${children.length}">${open?'Hide':'View'} ${children.length} repl${children.length===1?'y':'ies'}</button><div class="thread-children" id="rp-${c.id}" ${open?'':'hidden'}>${children.map(x=>thread(x,depth+1)).join('')}</div></div>`:''}</div>`;
   }
   return roots.length?roots.reverse().map(c=>thread(c)).join(''):'<p class="comment-empty">No comments yet.</p>';
 }
