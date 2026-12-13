@@ -11,13 +11,13 @@ const PAL=[['#4F46E5','#0EA5E9','#1E2A44'],['#0F766E','#6366F1','#14213D'],['#33
 const cov=p=>p.img?`url(${p.img}) center/cover`:`radial-gradient(circle at 18% 22%,${PAL[p.cover%6][0]},transparent 55%),radial-gradient(circle at 82% 75%,${PAL[p.cover%6][1]},transparent 52%),${PAL[p.cover%6][2]}`;
 const SB_URL='https://gnbvapfiazopgdzwranq.supabase.co',SB_KEY='sb_publishable_2t8e_jFhYjc4P9LgBxRZjQ_MSswV_-h';
 const sb=supabase.createClient(SB_URL,SB_KEY);
-let S={set:{title:'Noxtez',tagline:'',author:'Rux',bio:'',adsense:'',moderate:true,ph:false},cats:[],posts:[],comments:[],ads:[],pages:[],deals:[]},ADMIN=false,SNAP=null,SYNC=Promise.resolve(),IP=null;
+let S={set:{title:'Noxtez',tagline:'',author:'Rux',bio:'',adsense:'',moderate:true,ph:false},cats:[],posts:[],comments:[],ads:[],pages:[],deals:[]},ADMIN=false,SNAP=null,SYNC=Promise.resolve();
 const PCOLS='id,title,slug,excerpt,category,tags,status,published_at,featured,cover,cover_url,meta,views,likes,read_min';
 const fromPost=r=>({id:r.id,title:r.title,slug:r.slug,excerpt:r.excerpt,body:r.body,cat:r.category||'',tags:r.tags||[],status:r.status,date:new Date(r.published_at).getTime(),featured:r.featured,cover:r.cover,img:r.cover_url||'',meta:r.meta||'',views:r.views,likes:r.likes,mins:r.read_min});
 const toPost=p=>({id:p.id,title:p.title,slug:p.slug,excerpt:p.excerpt,body:p.body,category:p.cat||null,tags:p.tags,status:p.status,published_at:new Date(p.date).toISOString(),featured:!!p.featured,cover:p.cover||0,cover_url:p.img||null,meta:p.meta||''});
 const fromAd=r=>({id:r.id,slot:r.slot,type:r.kind,title:r.title,text:r.blurb,link:r.link,img:r.image_url||'',unit:r.unit,on:r.active,cover:parseInt(r.id.slice(0,2),16)%6,video:r.video_url,label:r.label});
 const toAd=a=>{const o={id:a.id,slot:a.slot,kind:a.type==='google'?'google':'own',title:a.title||'',blurb:a.text||'',link:a.link||'',image_url:a.img||null,unit:a.unit||'',active:!!a.on};if(a.video!==undefined)o.video_url=a.video||null;if(a.label!==undefined)o.label=a.label==null?'Advertisement':a.label;return o};
-const fromCom=r=>({id:r.id,post:r.post_id,name:r.name,text:r.body,date:new Date(r.created_at).getTime(),ok:r.approved,parent:r.parent_id||null});
+const fromCom=r=>({id:r.id,post:r.post_id,name:r.name,text:r.body,date:new Date(r.created_at).getTime(),ok:r.approved,avatar:safeAvatar(r.avatar),parent:r.parent_id||null});
 // Older settings rows store the logo URL directly. Store independent app icons in the same text field.
 function readBranding(value){
   if(typeof value==='string'&&value.startsWith('{')){
@@ -119,7 +119,7 @@ set('meta[name=description]','content',d,['meta','name','description']);set('met
 function ld(o){let e=document.getElementById('ld');if(!e){e=document.createElement('script');e.type='application/ld+json';e.id='ld';document.head.appendChild(e)}e.textContent=JSON.stringify(o)}
 const admin=()=>ADMIN?adm():loginView();
 function loginView(){app.innerHTML=head()+`<main class="wrap"><div class="art" style="max-width:420px;margin:0 auto"><h1>Admin</h1><form class="fm" data-form="login"><label>Email<input name="e" type="email" required autocomplete="username"></label><label>Password<input name="p" type="password" required autocomplete="current-password"></label><button class="btn pri">Sign in</button></form></div></main>`+foot();sb.auth.getSession().then(({data})=>{if(data&&data.session)mfaGate()})}
-function privacy(){app.innerHTML=head()+`<main class="wrap"><div class="art"><h1>Privacy Policy</h1><div class="prose"><p>This policy explains how ${esc(S.set.title)} handles information.</p><p><b>Comments.</b> If you leave a comment we store the name and message you submit. We do not ask for your email address.</p><p><b>Advertising and cookies.</b> We may show ads from Google AdSense and from sponsors. Google and its partners use cookies to show ads based on your visits to this and other websites. You can manage personalised ads at <a href="https://adssettings.google.com" target="_blank" rel="noopener">adssettings.google.com</a>.</p><p><b>Visit statistics.</b> We count visits with a random anonymous ID kept in your browser, together with the page, how long you read, where you came from and your approximate country (looked up from your IP address by a third-party service, which we do not store). We do not collect your name or email for statistics, and we respect your browser's Do Not Track setting.</p><p><b>Your device.</b> Your browser stores your likes and saved posts on your own device.</p><p><b>Hosting.</b> Our hosting providers may keep standard server logs, such as IP address and browser type, for security.</p></div></div>${adHtml('bottom')}</main>`+foot()}
+function privacy(){app.innerHTML=head()+`<main class="wrap"><div class="art"><h1>Privacy Policy</h1><div class="prose"><p>This policy explains how ${esc(S.set.title)} handles information.</p><p><b>Comments.</b> If you leave a comment we store the name, message and any profile photo you submit. We do not ask for your email address.</p><p><b>Advertising and cookies.</b> We may show ads from Google AdSense and from sponsors. Google and its partners use cookies to show ads based on your visits to this and other websites. You can manage personalised ads at <a href="https://adssettings.google.com" target="_blank" rel="noopener">adssettings.google.com</a>.</p><p><b>Visit statistics.</b> We count visits with a random anonymous ID kept in your browser, together with the page, how long you read, where you came from and your approximate country (looked up from your IP address by a third-party service, which we do not store). We do not collect your name or email for statistics, and we respect your browser's Do Not Track setting.</p><p><b>Your device.</b> Your browser stores your likes and saved posts on your own device.</p><p><b>Hosting.</b> Our hosting providers may keep standard server logs, such as IP address and browser type, for security.</p></div></div>${adHtml('bottom')}</main>`+foot()}
 async function boot(){
   if('serviceWorker' in navigator){
     navigator.serviceWorker.register(BASE+'/sw.js').catch(()=>{});
@@ -307,6 +307,10 @@ async function installApp(){
 function head(s){return`<header class="top${s?' has-search':''}"><div class="wrap${s?' head-row':''}"><button class="logo" data-act="nav" data-v="home">${S.set.logo?`<img class="site-brand" src="${esc(S.set.logo)}" alt="${esc(S.set.title)}">`:wm(S.set.title)}</button>${s?`<div class="sr"><input id="q" type="search" placeholder="Search posts" aria-label="Search posts" value="${esc(H.q)}"></div>`:''}<nav><button data-act="install" ${canOfferInstall()?'':'hidden'} aria-label="Install app" title="Install app">${IC.dl}</button><button data-act="nav" data-v="deals"${routePath()==='/deals'?' aria-current="page"':''}>Deals</button><button data-act="nav" data-v="about"${routePath()==='/about'?' aria-current="page"':''}>About</button><button data-act="theme" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button>${s?'':profileButton(false)}</nav>${s?profileButton(true):''}</div></header>`}
 const foot=()=>`<footer><div class="wrap"><span data-act="secret">©</span> ${new Date().getFullYear()} ${esc(S.set.title)} · Written by ${esc(S.set.author)} · <button type="button" class="logo" style="font-size:inherit;font-weight:400;color:inherit" data-act="nav" data-v="privacy">Privacy</button>${footLinks()}${canPostAlerts()?` · <button type="button" class="footer-alerts" data-act="postalerts">${postAlertsEnabled()?'Turn off post alerts':'Get post alerts'}</button>`:''}</div></footer>`;
 const BREAKING_TAG='noxtez:breaking';
+const ARTICLE_FONTS={jakarta:'Plus Jakarta Sans',serif:'Newsreader',system:'System sans'};
+const FONT_TAG='noxtez:font:';
+const articleFont=p=>Object.keys(ARTICLE_FONTS).find(font=>p.tags.includes(FONT_TAG+font))||'jakarta';
+const publicTag=t=>t!==BREAKING_TAG&&!t.startsWith(FONT_TAG);
 const isBreaking=post=>post.tags?.includes(BREAKING_TAG);
 const breakingBadge=post=>isBreaking(post)?'<span class="breaking-badge">Breaking news</span>':'';
 function card(p,lazyCover=false){return`<article class="card" data-go="${p.slug}">${lazyCover===true&&p.img?`<img class="cover reading-cover" src="${esc(p.img)}" alt="" loading="lazy" decoding="async">`:`<div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div>`}<div class="meta" style="margin-top:12px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span></div>${breakingBadge(p)}<h3><a class="tl" href="${BASE}/post/${p.slug}/">${esc(p.title)}</a></h3><p>${esc(String(p.excerpt||'').slice(0,600))}</p></article>`}
@@ -391,7 +395,7 @@ async function post(slug){
   const request=++articleRequest, expected='/post/'+slug, isPreview=A.preview;
   const isCurrent=()=>request===articleRequest&&routePath()===expected;
   let p=S.posts.find(x=>x.slug===slug&&x.body!=null);
-  const fallback=(title,body)=>head()+`<main class="wrap"><div class="art reading"><h1>${title}</h1>${body}<p><button class="btn" data-act="nav" data-v="home">All posts</button></p></div></main>`+foot();
+  const fallback=(title,body)=>head()+`<main class="wrap"><div class="art reading font-${articleFont(p)}"><h1>${title}</h1>${body}<p><button class="btn" data-act="nav" data-v="home">All posts</button></p></div></main>`+foot();
   if(!p){
     try{
       if(prefetchedArticle?.slug===slug){
@@ -419,7 +423,7 @@ if(!ADMIN)try{const s=JSON.parse(sessionStorage.getItem('v')||'[]');if(!s.includ
 const liked=lk('fieldnotes:liked').includes(p.id),sv=lk('fieldnotes:saved').includes(p.id);
 seo(p.title+' — '+S.set.title,(p.meta||p.excerpt||'').slice(0,160),p.img);ld({'@context':'https://schema.org','@type':'BlogPosting',headline:p.title,description:(p.meta||p.excerpt||'').slice(0,160),image:p.img?[p.img]:undefined,datePublished:new Date(p.date).toISOString(),author:{'@type':'Person',name:S.set.author},publisher:{'@type':'Organization',name:S.set.title,logo:S.set.logo?{'@type':'ImageObject',url:S.set.logo}:undefined},mainEntityOfPage:location.origin+location.pathname.replace(/\/?$/,'/'),keywords:(p.tags||[]).join(', ')});
 const articleAd=articleAds(p);
-app.innerHTML=`<div id="prog"></div>`+head()+`<main class="wrap"><div class="article-layout"><article class="art reading"><button class="btn back sm" data-act="nav" data-v="home">← All posts</button><div class="meta" style="margin-top:14px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span><span>${p.views} views</span></div>${breakingBadge(p)}<h1>${esc(p.title)}</h1><div class="meta">By ${esc(S.set.author)}</div><div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div><div class="prose">${md(p.body)}</div><div style="margin-top:24px">${p.tags.filter(t=>t!==BREAKING_TAG).map(t=>`<span class="tag" data-act="tag" data-v="${esc(t)}">#${esc(t)}</span>`).join('')}</div>
+app.innerHTML=`<div id="prog"></div>`+head()+`<main class="wrap"><div class="article-layout"><article class="art reading"><button class="btn back sm" data-act="nav" data-v="home">← All posts</button><div class="meta" style="margin-top:14px">${p.cat?`<span>${esc(p.cat)}</span>`:''}<span>${fmt(p.date)}</span><span>${rt(p)} min read</span><span>${p.views} views</span></div>${breakingBadge(p)}<h1>${esc(p.title)}</h1><div class="meta">By ${esc(S.set.author)}</div><div class="cover" role="img" aria-label="${esc(p.title)}" style="background:${cov(p)}"></div><div class="prose">${md(p.body)}</div><div style="margin-top:24px">${p.tags.filter(publicTag).map(t=>`<span class="tag" data-act="tag" data-v="${esc(t)}">#${esc(t)}</span>`).join('')}</div>
 <div class="acts"><button type="button" class="btn ${liked?'pri':''}" data-act="like" data-id="${p.id}" aria-label="Like">${IC.heart}<span>${p.likes}</span></button>${ib('save','',p.id,'Save for later','mark',sv?'pri':'')}${ib('copy','','','Copy link','link')}${navigator.share?ib('sh','native',p.id,'Share','share'):''}${ib('sh','wa',p.id,'Share on WhatsApp','wa','wa')}${ib('sh','tg',p.id,'Share on Telegram','tg','tg')}${ib('sh','fb',p.id,'Share on Facebook','fb','fb')}${ib('sh','x',p.id,'Share on X','x')}${ib('sh','li',p.id,'Share on LinkedIn','li','li')}</div>
 <section id="comments" class="discussion" aria-labelledby="comments-title">${commentSection(p)}</section>
 </article>${articleAd? `<aside class="article-rail" aria-label="Advertisements">${articleAd}</aside>`:''}</div>${keepReading(p.id)}${adHtml('bottom')}</main>`+foot();scrollTo(0,0);pv({post_id:p.id});readStart(p.id);initG();startKeepReading();loadComments(p.id).then(()=>{
@@ -549,8 +553,8 @@ function editor(){const d=A.d||(A.d=blank());
 const tb=[['B','**|**'],['I','*|*'],['H2','\n## |'],['H3','\n### |'],['Quote','\n> |'],['List','\n- |'],['Code','`|`'],['Rule','\n---\n|'],['Deal','\n[[deal:|]]\n']];
 return`<div class="row" style="justify-content:space-between"><h2>${d.id?'Edit post':'Write a post'}</h2><div class="row"><button class="btn" data-act="prev">${A.prev?'Edit':'Preview'}</button><button class="btn" data-act="sv" data-v="draft">Save draft</button><button class="btn pri" data-act="sv" data-v="published">${d.id?'Update & publish':'Publish'}</button></div></div>
 <div class="fm"><label>Title<input data-f="title" value="${esc(d.title)}" placeholder="A clear, specific title"></label><div class="row"><label style="flex:1;min-width:200px">URL slug<input data-f="slug" value="${esc(d.slug)}" placeholder="auto-from-title"></label><label>Category<select data-f="cat">${S.cats.map(c=>`<option ${c===d.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label>Publish date<input type="datetime-local" data-f="date" value="${d.date}"></label></div>
-<label>Excerpt<textarea data-f="excerpt" rows="2">${esc(d.excerpt)}</textarea></label>
-${A.prev?`<div class="panel prose">${md(d.body)||'Nothing to preview yet.'}</div>`:`<div><label>Content (Markdown)</label><div class="tb">${tb.map(([l,v])=>`<button class="btn sm" data-act="mdb" data-v="${esc(v)}">${l}</button>`).join('')}<label class="btn sm editor-upload">Insert image<input type="file" accept="image/*" data-bodyimg hidden></label><button class="btn sm" type="button" data-act="addlink">Add link</button></div><textarea id="body" data-f="body" rows="16">${esc(d.body)}</textarea></div>`}
+<label>Article font<select data-f="font">${Object.entries(ARTICLE_FONTS).map(([key,label])=>`<option value="${key}" ${(d.font||'jakarta')===key?'selected':''}>${label}</option>`).join('')}</select></label><label>Excerpt<textarea data-f="excerpt" rows="2">${esc(d.excerpt)}</textarea></label>
+${A.prev?`<div class="panel prose font-${d.font||'jakarta'}">${md(d.body)||'Nothing to preview yet.'}</div>`:`<div><label>Content (Markdown)</label><div class="tb">${tb.map(([l,v])=>`<button class="btn sm" data-act="mdb" data-v="${esc(v)}">${l}</button>`).join('')}<label class="btn sm editor-upload">Insert image<input type="file" accept="image/*" data-bodyimg hidden></label><button class="btn sm" type="button" data-act="addlink">Add link</button></div><textarea id="body" data-f="body" rows="16">${esc(d.body)}</textarea></div>`}
 <label>Tags (comma separated)<input data-f="tags" value="${esc(d.tags)}"></label><label>SEO description<input data-f="meta" maxlength="160" value="${esc(d.meta)}"></label>
 <div><label>Cover image <span class="meta">(optional)</span></label><div class="sw"><label class="btn sm editor-upload">${d.img?'Replace image':'Upload image'}<input type="file" accept="image/*" data-up hidden></label>${d.img?`<img class="editor-cover-preview" src="${esc(d.img)}" alt="Current cover image"><button type="button" class="btn sm" data-act="cvx">Remove image</button>`:''}</div></div>
 <label class="row"><input type="checkbox" style="width:auto" data-f="featured" ${d.featured?'checked':''}> Feature on home page</label><label class="row"><input type="checkbox" style="width:auto" data-f="breaking" ${d.breaking?'checked':''}> Breaking news <small class="meta">Use for urgent, time-sensitive posts.</small></label></div>`}
@@ -643,13 +647,12 @@ if(k==='cm'){
   const b=f.querySelector('[type=submit]'),id=f.dataset.id,row={post_id:id,name:commentName(),body:v('t')};
   if(!row.name){showProfile();return}
   if(!row.body||row.body.length>800)return;
-  if(recentComment())return toast('Wait a moment before posting another comment');
+  const status=f.querySelector('[data-comment-status]');
+  status.textContent='';
   if(f.dataset.parent)row.parent_id=f.dataset.parent;
   b.disabled=true;commentSubmitting=true;
-  Promise.resolve(sb.from('comments').insert(row)).then(async({error})=>{
-    if(error)throw error;
-    try{localStorage.setItem('noxtez:last-comment',String(Date.now()))}catch(e){}
-    toast('Comment submitted');
+  submitComment(row,readProfile().avatar).then(async()=>{
+    toast(S.set.moderate?'Comment submitted for review':'Comment posted');
     if(!f.isConnected)return;
     const section=f.closest('#comments');
     if(row.parent_id){
@@ -666,7 +669,10 @@ if(k==='cm'){
     await loadComments(id);
     const p=S.posts.find(x=>x.id===id);
     if(section.isConnected&&p)renderThreads(section,p);
-  }).catch(()=>toast('Could not post your comment')).finally(()=>{b.disabled=false;commentSubmitting=false});
+  }).catch(error=>{
+    console.warn('Comment submission failed', error?.code||error?.name);
+    status.textContent='Your comment wasn’t saved. Please try again. Your draft is still here.';
+  }).finally(()=>{b.disabled=false;commentSubmitting=false});
 }
 if(k==='cat'){const c=v('c');if(S.cats.includes(c))return toast('That category already exists');S.cats.push(c);save();adm()}});
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){e.preventDefault();go('/post/'+g.dataset.go);return}
@@ -674,6 +680,10 @@ const ad=e.target.closest('[data-ad]');if(ad){const a=S.ads.find(x=>x.id===ad.da
 const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,v=el.dataset.v,id=el.dataset.id,P=()=>S.posts.find(p=>p.id===id);
 const X={
 profile(){showProfile()},
+commentprofile(){const c=S.comments.find(comment=>String(comment.id)===id&&comment.ok);if(c)viewProfilePhoto(c)},
+ownphoto(){const form=$('[data-form=reader-profile]');if(form?.dataset.avatar)viewProfilePhoto({name:readProfile().name,avatar:form.dataset.avatar},form)},
+clearavatar(){const form=$('[data-form=reader-profile]');if(form){form.elements.avatar.value='';form.dataset.avatar='';form.querySelector('[type=submit]').disabled=false;refreshProfilePhoto(form)}},
+pickavatar(){$('[data-form=reader-profile] input[name=avatar]')?.click()},
 postretry(){route()},
 commentcancel(){const form=el.closest('form');const reply=form.closest('.reply-editor');if(reply){reply.replaceChildren();return}form.reset();form.querySelector('.compose-fields').hidden=true;form.querySelector('textarea').blur()},
 async nav(){
@@ -744,7 +754,6 @@ async dlsave(){
 },
 dlrm(){const d=S.deals.find(item=>item.id===id);if(!d)return;beginDealImage(d,'Image removed');d.img='';save();updateDealImage(d,'Image removed')},
 async logout(){await sb.auth.signOut();location.href=BASE+'/'},
-install(){if(IP){IP.prompt();IP=null;el.remove()}},
 theme(){const r=document.documentElement,d=r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches);r.dataset.theme=d?'light':'dark';try{localStorage.setItem('noxtez:theme',r.dataset.theme)}catch(e){}},
 cat(){H.cat=v;H.tag='';H.saved=false;chips();list()},saved(){H.saved=!H.saved;H.cat='';H.tag='';chips();list()},
 tag(){H.tag=v;H.cat='';H.saved=false;go('/')},
@@ -754,7 +763,7 @@ async copy(){await copySiteLink(location.href,'Link copied')},
 sh(){const p=P(),u=encodeURIComponent(location.href),t=encodeURIComponent(p.title),L={wa:'https://wa.me/?text='+t+'%20'+u,tg:'https://t.me/share/url?url='+u+'&text='+t,fb:'https://www.facebook.com/sharer/sharer.php?u='+u,x:'https://twitter.com/intent/tweet?text='+t+'&url='+u,li:'https://www.linkedin.com/sharing/share-offsite/?url='+u};if(v==='native'){navigator.share({title:p.title,url:location.href}).catch(()=>{})}else window.open(L[v],'_blank','noopener')},
 close(){$('#modal')?.remove()},yes(){$('#modal')?.remove();ASK&&ASK()},
 tab(){A.tab=v;if(v!=='edit'){A.d=null;A.prev=false}adm()},new(){A.d=blank();A.prev=false;A.tab='edit';adm()},
-ed(){const p=P();A.d={...p,tags:p.tags.filter(t=>t!==BREAKING_TAG).join(', '),breaking:isBreaking(p),date:dl(p.date),meta:p.meta||'',slugEdited:true};A.prev=false;A.tab='edit';adm()},
+ed(){const p=P();A.d={...p,tags:p.tags.filter(publicTag).join(', '),breaking:isBreaking(p),font:articleFont(p),date:dl(p.date),meta:p.meta||'',slugEdited:true};A.prev=false;A.tab='edit';adm()},
 vw(){A.preview=true;go('/post/'+P().slug)},
 ft(){const p=P();p.featured=!p.featured;if(p.featured)S.posts.forEach(x=>{if(x!==p)x.featured=false});save();adm();toast(p.featured?'Featured':'Unfeatured')},
 pub(){const p=P();p.status=p.status==='published'?'draft':'published';save();adm();toast(p.status==='published'?'Published':'Unpublished')},
@@ -765,7 +774,7 @@ addlink(){const t=$('#body');if(!t)return;const selection=t.value.slice(t.select
 mdb(){const t=$('#body'),[a,b]=v.split('|'),s=t.selectionStart,e2=t.selectionEnd,sel=t.value.slice(s,e2);t.setRangeText(a+sel+b,s,e2,'end');A.d.body=t.value;t.focus()},
 sv(){const d=A.d,t=(d.title||'').trim();if(!t)return toast('Add a title first');const slug=slugify(d.slug||t);if(S.posts.some(p=>p.slug===slug&&p.id!==d.id))return toast('That URL slug is already used');
 let date=new Date(d.date).getTime()||Date.now(),st=v;if(v==='published'&&date>Date.now()+6e4)st='scheduled';
-const o={title:t,slug,excerpt:(d.excerpt||'').trim()||d.body.replace(/\[\[(?:link|deal):[^\]]+\]\]|!\[[^\]]*\]\([^\s)]+\)/g,'').trim().slice(0,140),body:d.body,cat:d.cat,tags:[...new Set(String(d.tags).split(',').map(x=>x.trim()).filter(x=>x&&x!==BREAKING_TAG).concat(d.breaking?[BREAKING_TAG]:[]))],status:st,date,featured:d.featured,cover:d.cover,img:d.img,meta:d.meta};
+const o={title:t,slug,excerpt:(d.excerpt||'').trim()||d.body.replace(/\[\[(?:link|deal):[^\]]+\]\]|!\[[^\]]*\]\([^\s)]+\)/g,'').trim().slice(0,140),body:d.body,cat:d.cat,tags:[...new Set(String(d.tags).split(',').map(x=>x.trim()).filter(x=>x&&publicTag(x)).concat(d.breaking?[BREAKING_TAG]:[], d.font&&d.font!=='jakarta'&&Object.hasOwn(ARTICLE_FONTS,d.font)?[FONT_TAG+d.font]:[]))],status:st,date,featured:d.featured,cover:d.cover,img:d.img,meta:d.meta};
 if(d.id)Object.assign(S.posts.find(p=>p.id===d.id),o);else S.posts.push({...o,id:uid(),views:0,likes:0});
 if(o.featured)S.posts.forEach(p=>{if(p.slug!==slug)p.featured=false});save();A.d=null;A.tab='posts';adm();toast(st==='scheduled'?'Scheduled':st==='published'?'Published':'Draft saved')},
 ap(){S.comments.find(c=>c.id===id).ok=true;save();adm()},dc(){ask('Delete this comment?',()=>{S.comments=S.comments.filter(c=>c.id!==id);save();adm()})},
@@ -834,7 +843,6 @@ return`<div class="row" style="justify-content:space-between"><h2>Deals (affilia
 
 
 /* ===== replies, video slides, auto product image ===== */
-const avc=n=>PAL[[...String(n)].reduce((t,c)=>t+c.charCodeAt(0),0)%6][0];
 const PROFILE_KEY='noxtez:profile:v1',NAME_INTERVAL=7*24*60*60*1000;
 const safeAvatar=value=>typeof value==='string'&&value.length<40000&&/^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(value)?value:'';
 function readProfile(){
@@ -866,17 +874,47 @@ async function makeProfileAvatar(file){
     return value;
   }finally{bitmap.close()}
 }
+function viewProfilePhoto(value,form){
+  const content='<h2>'+esc(value.name||'Profile photo')+'</h2><div class="profile-photo-large">'+profileAvatar(value)+'</div>';
+  if(!form){modal(content+'<button class="btn" type="button" data-act="close">Close</button>');return}
+  const preview=form.querySelector('[data-profile-photo]');
+  preview.innerHTML=content;
+  preview.hidden=false;
+  preview.scrollIntoView({block:'nearest'});
+}
+function refreshProfilePhoto(form){
+  const avatar=form.dataset.avatar||'';
+  form.querySelector('[data-profile-preview]').innerHTML=profileAvatar({name:form.elements.username.value,avatar});
+  form.querySelector('[data-act=clearavatar]').hidden=!avatar;
+  form.querySelector('[data-act=ownphoto]').disabled=!avatar;
+  form.querySelector('[data-profile-photo]').hidden=true;
+}
+document.addEventListener('change',async e=>{
+  if(!e.target.matches('[data-form=reader-profile] input[name=avatar]'))return;
+  const input=e.target,form=input.form,file=input.files[0],submit=form.querySelector('[type=submit]');
+  if(!file)return;
+  submit.disabled=true;
+  try{
+    const avatar=await makeProfileAvatar(file);
+    if(input.files[0]!==file)return;
+    form.dataset.avatar=avatar;
+    refreshProfilePhoto(form);
+    form.querySelector('[data-profile-status]').textContent='Save your profile to keep this photo.';
+  }catch(error){if(input.files[0]===file)form.querySelector('[data-profile-status]').textContent=error.message}
+  finally{if(input.files[0]===file)submit.disabled=false}
+});
 function showProfile(){
   if($('#modal'))return;
   const value=readProfile(),unlock=value.changed+NAME_INTERVAL,locked=Boolean(value.name&&Date.now()<unlock);
   modal('<h2>Profile</h2><form class="fm" data-form="reader-profile">'+
-    '<span data-profile-preview>'+profileAvatar(value)+'</span>'+
+    '<button type="button" class="profile-photo-preview" data-profile-preview data-act="ownphoto" aria-label="View your profile photo"'+(value.avatar?'':' disabled')+'>'+profileAvatar(value)+'</button><div data-profile-photo hidden></div>'+
     '<label>Username<input name="username" required minlength="2" maxlength="40" autocomplete="nickname" value="'+esc(value.name)+'"'+(locked?' readonly':'')+'></label>'+
     '<p class="meta">'+(locked?'Username can be changed on '+esc(new Date(unlock).toLocaleDateString())+'.':'You can change your username once every seven days.')+'</p>'+
-    '<label>Avatar<input name="avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif"></label>'+
-    (value.avatar?'<label class="row"><input name="remove" type="checkbox"> Remove avatar</label>':'')+
-    '<p class="meta" data-profile-status>Your profile is saved in this browser.</p><div class="row"><button type="submit" class="btn pri">Save profile</button><button class="btn" type="button" data-act="close">Cancel</button></div></form>');
-  $('#modal input[name=username]')?.focus();
+    '<input hidden name="avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif"><div class="row"><button type="button" class="btn avatar-upload" data-act="pickavatar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/></svg> Upload photo</button><button type="button" class="btn bad" data-act="clearavatar"'+(value.avatar?'':' hidden')+'>Remove photo</button></div>'+
+    '<p class="meta" data-profile-status>Your profile is saved in this browser. A photo you attach to a comment is public.</p><div class="row"><button type="submit" class="btn pri">Save profile</button><button class="btn" type="button" data-act="close">Cancel</button></div></form>');
+  const form=$('[data-form=reader-profile]');
+  form.dataset.avatar=value.avatar;
+  form.elements.username.focus();
 }
 async function saveReaderProfile(form){
   const name=form.elements.username.value.trim(),value=readProfile(),changed=name!==value.name;
@@ -885,8 +923,7 @@ async function saveReaderProfile(form){
   if(value.name&&changed&&Date.now()<value.changed+NAME_INTERVAL){status.textContent='You can change your username once every seven days.';return}
   submit.disabled=true;
   try{
-    const file=form.elements.avatar.files[0];
-    const avatar=file?await makeProfileAvatar(file):form.elements.remove?.checked?'':value.avatar;
+    const avatar=safeAvatar(form.dataset.avatar);
     if(!form.isConnected)return;
     const current=readProfile();
     if(name!==current.name&&current.name&&Date.now()<current.changed+NAME_INTERVAL)throw Error('Your username was updated in another tab. Try again in seven days.');
@@ -901,15 +938,20 @@ async function saveReaderProfile(form){
   finally{submit.disabled=false}
 }
 let commentSubmitting=false;
-function recentComment(){
-  try{return Date.now()-Number(localStorage.getItem('noxtez:last-comment')||0)<15000}catch(e){return false}
+async function submitComment(row,avatar){
+  const insert=payload=>sb.from('comments').insert(payload);
+  let result=await insert(avatar?{...row,avatar}:row);
+  if(avatar&&['PGRST204','42703'].includes(result.error?.code)&&/\bavatar\b/i.test(result.error.message||'')){
+    result=await insert(row);
+  }
+  if(result.error)throw result.error;
 }
 function commentTag(name){return '@'+String(name||'').trim().replace(/^@+/,'').replace(/\s+/g,'_')}
 function commentForm(postId,reply){
   return `<form class="comment-editor" data-form="cm" data-id="${postId}" ${reply?`data-parent="${reply.id}"`:''}>
     ${reply?'':`<span class="comment-avatar compose-avatar" aria-hidden="true">${profileAvatar(readProfile())}</span>`}<input type="text" hidden name="contact_field" tabindex="-1" autocomplete="off">
     <div class="compose-body"><textarea name="t" rows="1" required maxlength="800" placeholder="${reply?`Reply to ${esc(commentTag(reply.name))}…`:'Add a comment…'}" aria-label="${reply?'Reply':'Comment'}"></textarea>
-    <div class="compose-fields" ${reply?'':'hidden'}><div class="compose-actions"><button type="button" class="comment-action" data-act="commentcancel">Cancel</button><button type="submit" class="btn pri sm">${reply?'Reply':'Comment'}</button></div></div></div>
+    <div class="compose-fields" ${reply?'':'hidden'}><div class="compose-actions"><button type="button" class="comment-action" data-act="commentcancel">Cancel</button><button type="submit" class="btn pri sm">${reply?'Reply':'Comment'}</button></div></div><p class="meta comment-status" role="status" data-comment-status></p></div>
   </form>`;
 }
 document.addEventListener('focusin', e=>{
@@ -931,10 +973,10 @@ function threads(p){
   }
   function thread(c,depth=0){
     const children=replies.get(c.id)||[], open=H.open===c.id||depth>0;
-    const initial=esc((c.name||'?').trim().charAt(0).toUpperCase()),parent=byId.get(c.parent);
+    const parent=byId.get(c.parent);
     return `<div class="thread ${depth?'thread-sub':''}${depth>=2?' thread-flat':''}"><div class="comment-entry">
-      <span class="comment-avatar" style="background:${avc(c.name)}" aria-hidden="true">${initial}</span>
-      <div class="comment-content"><div class="comment-by"><b>${esc(c.name)}</b><span>${fmt(c.date)}</span></div>
+      <button type="button" class="comment-avatar comment-profile" data-act="commentprofile" data-id="${esc(c.id)}" aria-label="View profile for ${esc(c.name)}">${profileAvatar(c)}</button>
+      <div class="comment-content"><div class="comment-by"><button type="button" class="comment-profile-name" data-act="commentprofile" data-id="${esc(c.id)}">${esc(c.name)}</button><span>${fmt(c.date)}</span></div>
       <p>${parent?`<span class="comment-mention">${esc(commentTag(parent.name))}</span> `:''}${esc(c.text)}</p><button type="button" class="comment-action" data-act="reply" data-id="${c.id}">Reply</button><div class="reply-editor" id="rf-${c.id}"></div></div>
     </div>${children.length?`<div class="thread-branch"><button type="button" class="comment-action thread-toggle" aria-expanded="${open}" aria-controls="rp-${c.id}" data-act="tr" data-id="${c.id}" data-count="${children.length}">${open?'Hide':'View'} ${children.length} repl${children.length===1?'y':'ies'}</button><div class="thread-children" id="rp-${c.id}" ${open?'':'hidden'}>${children.map(x=>thread(x,depth+1)).join('')}</div></div>`:''}</div>`;
   }
