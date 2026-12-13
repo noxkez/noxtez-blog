@@ -325,7 +325,7 @@ footer{padding:var(--s5) 0 var(--s6)}
 .article-layout .reading{min-width:0;overflow-wrap:anywhere}
 @media(min-width:1050px) and (pointer:fine){#car .sl{aspect-ratio:3.55/1}}
 @media(min-width:1050px){
-  .article-layout:has(.article-rail){display:grid;grid-template-columns:minmax(0,760px) minmax(250px,300px);column-gap:32px;align-items:start}
+   .article-layout:has(.article-rail>.ad:not(.ad-unfilled)){display:grid;grid-template-columns:minmax(0,760px) minmax(250px,300px);column-gap:32px;align-items:start}
   .article-layout .reading{margin-inline:0;width:100%}
   .article-rail{padding-top:48px;margin:0;grid-column:2;width:100%}
 }
@@ -347,6 +347,17 @@ footer{padding:var(--s5) 0 var(--s6)}
 .deal-image-fields{width:100%}
 .deal-image-fields [hidden]{display:none}
 .deal-admin-image{width:64px;height:48px;object-fit:contain;border:1px solid var(--ln);border-radius:6px}
+.sponsor-ad{max-width:540px;margin-inline:auto;justify-self:center;text-align:left;border-style:solid}
+.sponsor-ad small{margin:0 0 8px}
+.sponsor-ad-body{display:grid;gap:10px;align-items:center;min-width:0}
+.sponsor-ad-body:has(img):has(.sponsor-ad-copy){grid-template-columns:minmax(0,104px) minmax(0,1fr)}
+.sponsor-ad .sponsor-ad-body img{display:block;width:104px;height:76px;max-width:100%;margin:0;border-radius:8px;object-fit:contain;background:var(--bg)}
+.sponsor-ad-body:not(:has(.sponsor-ad-copy)) img{width:138px;max-width:100%}
+.sponsor-ad-copy{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.sponsor-ad-copy b{font-size:1rem;line-height:1.2}
+.sponsor-ad-copy .meta{font-size:.81rem}
+.google-ad.ad-unfilled,.article-rail:not(:has(>.ad:not(.ad-unfilled))){display:none}
+@media(max-width:420px){.sponsor-ad-body:has(img):has(.sponsor-ad-copy){grid-template-columns:minmax(0,86px) minmax(0,1fr)}.sponsor-ad .sponsor-ad-body img{height:66px}}
 </style>
 </head>
 <body>
@@ -354,6 +365,6 @@ footer{padding:var(--s5) 0 var(--s6)}
 <div id="app"></div><div id="toast" hidden></div>
 <noscript>Noxtez needs JavaScript to run.</noscript>
 <script src="supabase.js"></script>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>
