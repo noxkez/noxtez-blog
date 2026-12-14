@@ -504,6 +504,21 @@ footer{padding:var(--s5) 0 var(--s6)}
   .top .reader-head>nav>.profile-button{width:56px;height:56px;min-height:56px}
   .top .reader-head>nav .profile-button .profile-avatar{width:40px;height:40px}
 }
+.post-slide{background:var(--slide-cover)}
+@media(max-width:760px){
+  .post-slide{flex-direction:column;align-items:stretch;aspect-ratio:auto;background:var(--sf)}
+  .post-slide::before{content:"";display:block;aspect-ratio:16/9;background:var(--slide-cover);flex:none}
+  .post-slide::after{content:none}
+  .post-slide .tx{color:var(--ink);background:var(--sf);flex:1;min-width:0;padding:12px 14px 42px}
+  .post-slide .tx .meta{color:var(--mu)!important}
+  .post-slide .tx h2,.post-slide .tx p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+  .post-slide .tx h2{min-height:2.3em;line-height:1.15}
+  .post-slide .tx p{min-height:2.7em;line-height:1.35;font-size:.85rem}
+  .car:has(.post-slide) .dots{bottom:5px;flex-wrap:nowrap}
+  .car:has(.post-slide) .dots button{width:18px;flex-shrink:1}
+  .car:has(.post-slide) .dots button::before{background:var(--mu)}
+  .car:has(.post-slide) .dots button[aria-current=true]::before{background:var(--ac)}
+}
 </style>
 </head>
 <body>
@@ -511,6 +526,6 @@ footer{padding:var(--s5) 0 var(--s6)}
 <div id="app"></div><div id="toast" hidden></div>
 <noscript>Noxtez needs JavaScript to run.</noscript>
 <script src="supabase.js"></script>
-<script src="app.js?v=37"></script>
+<script src="app.js?v=38"></script>
 </body>
 </html>
