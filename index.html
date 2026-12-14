@@ -528,6 +528,21 @@ html{scrollbar-gutter:stable;-webkit-text-size-adjust:100%;text-size-adjust:100%
   .post-slide .tx .meta{font-size:.72rem}
   .car:has(.post-slide) .dots{bottom:2px}
 }
+.footer-alerts{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;color:var(--mu);vertical-align:middle}
+.footer-alerts[aria-pressed=true]{color:var(--ac);background:var(--sf)}
+@media(max-width:760px){
+  #list .card>.cover{height:clamp(108px,33vw,145px);aspect-ratio:auto}
+  #list .card{padding-bottom:10px}
+  #list .card>:not(.cover){margin-inline:12px}
+  #list .card h3{font-size:1.04rem;line-height:1.22;margin-block:6px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+  #list .card p{font-size:.85rem;line-height:1.4;-webkit-line-clamp:2;margin-bottom:2px}
+  #list .card>.meta{font-size:.72rem;margin-top:8px!important}
+  .car{margin-block:14px 10px}
+  .post-slide{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:center;gap:8px;padding:9px 10px 24px}
+  .post-slide::before{width:104px;height:62px;aspect-ratio:auto;border-radius:8px}
+  .post-slide .tx{padding:0;min-width:0}
+  .post-slide .tx h2{font-size:.92rem;line-height:1.18;margin-top:3px}
+}
 </style>
 </head>
 <body>
@@ -535,6 +550,6 @@ html{scrollbar-gutter:stable;-webkit-text-size-adjust:100%;text-size-adjust:100%
 <div id="app"></div><div id="toast" hidden></div>
 <noscript>Noxtez needs JavaScript to run.</noscript>
 <script src="supabase.js"></script>
-<script src="app.js?v=40"></script>
+<script src="app.js?v=41"></script>
 </body>
 </html>
