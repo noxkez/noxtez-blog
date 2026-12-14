@@ -49,11 +49,12 @@ async function prerender() {
     console.warn('Could not prerender ' + table + ': ' + error.message);
     return [];
   });
-  const [config, entries, pages, deals] = await Promise.all([
+  const [config, entries, pages, deals, categories] = await Promise.all([
     loadPublic('settings', 'select=*&id=eq.1'),
     loadPublic('posts', 'select=*&order=published_at.desc&limit=1000'),
     loadPublic('pages', 'select=*&published=eq.true'),
     loadPublic('deals', 'select=*&active=eq.true'),
+    loadPublic('categories', 'select=name&order=name'),
   ]);
   const settings = config[0] || { title: 'Noxtez', tagline: '', author: '' };
   const now = Date.now();
@@ -119,12 +120,19 @@ async function prerender() {
   const homeFooter = footer.replace('</div>', homeFooterLinks + '</div>');
   const urls = [{ loc: SITE + BASE, mod: posts[0] ? day(posts[0].published_at) : day(now) }];
 
+  const firstPaint = JSON.stringify({
+    settings: config[0] || null,
+    posts: posts.slice(0, 40).map(({body, ...post}) => post),
+    categories: categories.map(category => category.name),
+    pages: pages.map(({body, ...page}) => page),
+    deals: liveDeals,
+  }).replace(/</g, '\\u003c');
   // home
   const tag = clip(settings.tagline, 60);
   write('', {
     title: tag ? `${title} — ${tag}` : title, desc: clip(settings.tagline || settings.bio || title, 160),
     ld: { '@context': 'https://schema.org', '@type': 'WebSite', name: title, url: SITE + BASE, description: settings.tagline || '' },
-    body: `${homeHeader}<main class="wrap" id="main"><h1 class="vh">${esc(title)}${settings.tagline ? ' — ' + esc(settings.tagline) : ''}</h1>${posts.length ? `<div class="grid" style="margin-block:24px">${posts.slice(0, 40).map(card).join('')}</div>` : '<div class="empty"><h3>No posts yet</h3><p>Published posts appear here.</p></div>'}</main>${homeFooter}`,
+    body: `${homeHeader}<main class="wrap" id="main"><h1 class="vh">${esc(title)}${settings.tagline ? ' — ' + esc(settings.tagline) : ''}</h1>${posts.length ? `<div class="grid" style="margin-block:24px">${posts.slice(0, 40).map(card).join('')}</div>` : '<div class="empty"><h3>No posts yet</h3><p>Published posts appear here.</p></div>'}</main>${homeFooter}<script type="application/json" id="noxtez-initial-feed">${firstPaint}</script>`,
   });
 
   // posts
