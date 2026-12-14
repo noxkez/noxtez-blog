@@ -906,7 +906,7 @@ function applyLogo(){
   const manifest=document.querySelector('link[rel=manifest]'),worker=navigator.serviceWorker?.controller;
   if(!manifest)return;
   if(!icons){if(manifestBrand)manifest.href=BASE+'/manifest.webmanifest';manifestBrand='';return}
-  if(!worker||manifestBrand===icons[192])return;
+  if(!worker||manifestBrand===icons[192]||(!manifestBrand&&manifest.dataset.icon===icons[192]))return;
   const channel=new MessageChannel(),id=icons[192].split('/').pop();
   channel.port1.onmessage=event=>{
     channel.port1.close();
