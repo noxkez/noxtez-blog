@@ -95,6 +95,7 @@ async function prerender() {
       .replace('<meta property="og:type" content="website">', `<meta property="og:type" content="${o.type || 'website'}">`);
     const img = o.image || '';
     const extra = [
+      o.type === 'article' && '<meta name="robots" content="max-image-preview:large">',
       `<link rel="canonical" href="${esc(url)}">`,
       `<meta property="og:title" content="${esc(o.title)}">`,
       `<meta property="og:description" content="${esc(o.desc)}">`,
