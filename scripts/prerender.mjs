@@ -126,8 +126,8 @@ async function prerender() {
 
   const card = p => `<article class="card">${/^https?:\/\//i.test(p.cover_url || '') ? `<img class="cover" src="${esc(p.cover_url)}" alt="" loading="lazy" style="object-fit:cover">` : '<div class="cover" aria-hidden="true" style="background:linear-gradient(120deg,#4338ca,#036985)"></div>'}<div class="meta" style="margin-top:12px">${p.category ? `<span>${esc(p.category)}</span>` : ''}<span>${day(p.published_at)}</span></div><h3><a class="tl" href="post/${esc(p.slug)}/">${esc(p.title)}</a></h3><p>${esc(p.excerpt)}</p></article>`;
   const brand = [...title].map(char => char.toLowerCase() === 'x' ? '<i aria-hidden="true">X</i>' : esc(char.toUpperCase())).join('');
-  const homeHeader = `<header class="top"><div class="wrap reader-head head-row"><a class="logo" href="./"><span class="wm" aria-label="${esc(title)}">${brand}</span></a><nav aria-label="Site navigation"><a class="reader-home" aria-current="page" href="./">Home</a><a href="about/">About</a><a href="deals/">Deals</a></nav></div></header>`;
-  const homeFooterLinks = [['privacy', 'Privacy'], ['contact', 'Contact Us'], ['terms', 'Terms of Service']]
+  const homeHeader = `<header class="top"><div class="wrap reader-head head-row"><a class="logo" href="./"><span class="wm" aria-label="${esc(title)}">${brand}</span></a><nav aria-label="Site navigation"><a class="reader-home" aria-current="page" href="./">Home</a><a href="deals/">Deals</a></nav></div></header>`;
+  const homeFooterLinks = [['privacy', 'Privacy'], ['contact', 'Contact Us'], ['terms', 'Terms of Service'], [pages.find(page => page.slug === 'about' || page.slug === 'about-noxtez')?.slug || 'about', 'About Noxtez']]
     .map(([slug, label]) => ` · <a href="${slug}/">${label}</a>`).join('');
   const homeFooter = footer.replace('</div>', homeFooterLinks + '</div>');
   const urls = [{ loc: SITE + BASE, mod: posts[0] ? day(posts[0].published_at) : day(now) }];
