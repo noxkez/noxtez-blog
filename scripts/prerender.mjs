@@ -8,7 +8,7 @@ import path from 'node:path';
 const ROOT = process.cwd();
 const OUT = path.join(ROOT, 'dist');
 const ASSETS = [
-  'index.html', '404.html', 'app.js', 'supabase.js', '_headers',
+  'index.html', '404.html', 'app.js', 'supabase.js', 'sw.js', '_headers',
   'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png',
   'icon-512.png', 'icon-maskable-512.png',
 ];
@@ -81,7 +81,18 @@ async function prerender() {
   const day = d => new Date(d).toISOString().slice(0, 10);
   const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
-  const T = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
+  let T = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
+  const appIcons = readAppIcons(settings.logo_url);
+  if (appIcons) {
+    const manifestPath = path.join(OUT, 'manifest.webmanifest');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    manifest.icons = appIcons;
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+    const icon = esc(appIcons[0].src);
+    T = T
+      .replace('rel="manifest" href="manifest.webmanifest"', `rel="manifest" href="manifest.webmanifest" data-icon="${icon}"`)
+      .replace('rel="apple-touch-icon" href="apple-touch-icon.png"', `rel="apple-touch-icon" href="${icon}" data-default="apple-touch-icon.png"`);
+  }
   if (!T.includes('<div id="app"></div>')) throw new Error('index.html shell changed');
   const title = settings.title || 'Noxtez';
   const header = `<header class="top"><div class="wrap"><span class="logo">${esc(title.toUpperCase())}</span></div></header>`;
@@ -185,3 +196,16 @@ async function prerender() {
   console.log(`Wrote ${posts.length} articles, ${pages.length} pages, ${urls.length} sitemap entries (base ${BASE}).`);
 }
 
+
+function readAppIcons(branding) {
+  try {
+    const { icons } = JSON.parse(branding);
+    return [192, 512].map(size => {
+      const url = new URL(icons[size]);
+      if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Invalid app icon URL');
+      return { src: url.href, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any' };
+    });
+  } catch {
+    return null;
+  }
+}
