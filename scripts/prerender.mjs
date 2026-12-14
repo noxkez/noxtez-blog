@@ -54,7 +54,7 @@ async function prerender() {
     loadPublic('posts', 'select=*&order=published_at.desc&limit=1000'),
     loadPublic('pages', 'select=*&published=eq.true'),
     loadPublic('deals', 'select=*&active=eq.true'),
-    loadPublic('categories', 'select=name&order=name'),
+    loadPublic('categories', 'select=name&order=created_at.asc,name.asc'),
   ]);
   const settings = config[0] || { title: 'Noxtez', tagline: '', author: '' };
   const now = Date.now();
