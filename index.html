@@ -519,6 +519,15 @@ footer{padding:var(--s5) 0 var(--s6)}
   .car:has(.post-slide) .dots button::before{background:var(--mu)}
   .car:has(.post-slide) .dots button[aria-current=true]::before{background:var(--ac)}
 }
+html{scrollbar-gutter:stable;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media(max-width:760px){
+  .post-slide::before{height:clamp(88px,28vw,116px);aspect-ratio:auto;background-size:contain;background-repeat:no-repeat;background-color:var(--bg)}
+  .post-slide .tx{padding:8px 12px 30px}
+  .post-slide .tx p{display:none}
+  .post-slide .tx h2{min-height:0;font-size:.98rem}
+  .post-slide .tx .meta{font-size:.72rem}
+  .car:has(.post-slide) .dots{bottom:2px}
+}
 </style>
 </head>
 <body>
@@ -526,6 +535,6 @@ footer{padding:var(--s5) 0 var(--s6)}
 <div id="app"></div><div id="toast" hidden></div>
 <noscript>Noxtez needs JavaScript to run.</noscript>
 <script src="supabase.js"></script>
-<script src="app.js?v=38"></script>
+<script src="app.js?v=39"></script>
 </body>
 </html>
