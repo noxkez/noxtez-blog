@@ -85,7 +85,7 @@ async function prerender() {
   if (!T.includes('<div id="app"></div>')) throw new Error('index.html shell changed');
   const title = settings.title || 'Noxtez';
   const header = `<header class="top"><div class="wrap"><span class="logo">${esc(title.toUpperCase())}</span></div></header>`;
-  const footer = `<footer><div class="wrap">© ${new Date().getFullYear()} ${esc(title)}${settings.author ? ' · Written by ' + esc(settings.author) : ''}</div></footer>`;
+  const footer = `<footer><div class="wrap">© ${new Date().getFullYear()} ${esc(title)}</div></footer>`;
 
   function write(rel, o) {
     const url = SITE + BASE + rel + (rel ? '/' : '');
