@@ -364,7 +364,7 @@ const foot=()=>`<footer><div class="wrap"><span data-act="secret">©</span> ${ne
 const BREAKING_TAG='noxtez:breaking';
 const ARTICLE_FONTS={jakarta:'Plus Jakarta Sans',serif:'Newsreader',system:'System sans'};
 const FONT_TAG='noxtez:font:';
-const articleFont=p=>Object.keys(ARTICLE_FONTS).find(font=>p.tags.includes(FONT_TAG+font))||'jakarta';
+const articleFont=p=>Object.keys(ARTICLE_FONTS).find(font=>p?.tags?.includes(FONT_TAG+font))||'jakarta';
 const publicTag=t=>t!==BREAKING_TAG&&!t.startsWith(FONT_TAG);
 const isBreaking=post=>post.tags?.includes(BREAKING_TAG);
 const breakingBadge=post=>isBreaking(post)?'<span class="breaking-badge">Breaking news</span>':'';

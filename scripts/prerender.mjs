@@ -135,6 +135,14 @@ async function prerender() {
     body: `${homeHeader}<main class="wrap" id="main"><h1 class="vh">${esc(title)}${settings.tagline ? ' — ' + esc(settings.tagline) : ''}</h1>${posts.length ? `<div class="grid" style="margin-block:24px">${posts.slice(0, 40).map(card).join('')}</div>` : '<div class="empty"><h3>No posts yet</h3><p>Published posts appear here.</p></div>'}</main>${homeFooter}<script type="application/json" id="noxtez-initial-feed">${firstPaint}</script>`,
   });
 
+  // Give direct admin visits their own shell instead of the homepage fallback.
+  const adminDir = path.join(OUT, 'admin');
+  fs.mkdirSync(adminDir, { recursive: true });
+  fs.writeFileSync(path.join(adminDir, 'index.html'), T
+    .replace('<head>', '<head>\\n<base href="' + BASE + '"><meta name="robots" content="noindex">')
+    .replace(/<title>[\s\S]*?<\/title>/, '<title>Admin — Noxtez</title>')
+    .replace('<div id="app"></div>', '<div id="app"><main class="wrap" id="main"><h1 class="vh">Admin</h1><noscript>Enable JavaScript to sign in to Noxtez Admin.</noscript></main></div>'));
+
   // posts
   for (const p of posts) {
     const desc = clip(p.meta || p.excerpt || p.body, 160);
