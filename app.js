@@ -760,7 +760,7 @@ if(k==='cm'){
     if(section.isConnected&&p)renderThreads(section,p);
   }).catch(error=>{
     console.warn('Comment submission failed', error?.code||error?.name);
-    status.textContent='Your comment wasn’t saved. Please try again. Your draft is still here.';
+    status.textContent=error?.code==='username_taken'?error.message:'Your comment wasn’t saved. Please try again. Your draft is still here.';
   }).finally(()=>{b.disabled=false;commentSubmitting=false});
 }
 if(k==='cat'){const c=v('c');if(S.cats.includes(c))return toast('That category already exists');S.cats.push(c);save();adm()}});
@@ -961,6 +961,23 @@ function readProfile(){
   }catch(e){return {name:'',changed:0,avatar:''}}
 }
 const commentName=()=>readProfile().name;
+let conflictingUsername='';
+async function claimReaderUsername(name){
+  const key='noxtez:reader-username-owner';
+  let token=localStorage.getItem(key);
+  if(!token){
+    token=crypto.randomUUID();
+    localStorage.setItem(key,token);
+  }
+  const {error}=await sb.rpc('claim_reader_username',{p_name:name,p_token:token});
+  if(error?.code==='23505'){
+    if(name===commentName())conflictingUsername=name;
+    throw Object.assign(new Error('That username is taken. Choose another in your profile.'),{code:'username_taken'});
+  }
+  if(error?.code==='P0001')throw Error('You can change your username once every seven days.');
+  if(error)throw Error('Could not verify your username. Please try again.');
+  conflictingUsername='';
+}
 function profileAvatar(value){
   return value.avatar?'<img class="profile-avatar" src="'+value.avatar+'" alt="">':'<span class="profile-avatar" aria-hidden="true">'+esc(Array.from(value.name||'?')[0].toUpperCase())+'</span>';
 }
@@ -1013,7 +1030,7 @@ document.addEventListener('change',async e=>{
 });
 function showProfile(){
   if($('#modal'))return;
-  const value=readProfile(),unlock=value.changed+NAME_INTERVAL,locked=Boolean(value.name&&Date.now()<unlock);
+  const value=readProfile(),unlock=value.changed+NAME_INTERVAL,locked=Boolean(value.name&&value.name!==conflictingUsername&&Date.now()<unlock);
   modal('<h2>Profile</h2><form class="fm" data-form="reader-profile">'+
     '<div class="profile-editor-identity"><span data-profile-preview>'+profileAvatar(value)+'</span><div><strong>'+esc(value.name||'Set up profile')+'</strong><small>Reader profile</small></div></div>'+
     '<label>Username<input name="username" required minlength="2" maxlength="40" autocomplete="nickname" value="'+esc(value.name)+'"'+(locked?' readonly':'')+'></label>'+
@@ -1028,13 +1045,14 @@ async function saveReaderProfile(form){
   const name=form.elements.username.value.trim(),value=readProfile(),changed=name!==value.name;
   const status=form.querySelector('[data-profile-status]'),submit=form.querySelector('[type=submit]');
   if(!/^[\p{L}\p{N}][\p{L}\p{N} _.-]{1,39}$/u.test(name)){status.textContent='Use 2–40 letters, numbers, spaces, dots, hyphens or underscores.';return}
-  if(value.name&&changed&&Date.now()<value.changed+NAME_INTERVAL){status.textContent='You can change your username once every seven days.';return}
+  if(value.name&&value.name!==conflictingUsername&&changed&&Date.now()<value.changed+NAME_INTERVAL){status.textContent='You can change your username once every seven days.';return}
   submit.disabled=true;
   try{
     const avatar=safeAvatar(form.dataset.avatar);
     if(!form.isConnected)return;
     const current=readProfile();
-    if(name!==current.name&&current.name&&Date.now()<current.changed+NAME_INTERVAL)throw Error('Your username was updated in another tab. Try again in seven days.');
+    if(name!==current.name&&current.name&&current.name!==conflictingUsername&&Date.now()<current.changed+NAME_INTERVAL)throw Error('Your username was updated in another tab. Try again in seven days.');
+    await claimReaderUsername(name);
     localStorage.setItem(PROFILE_KEY,JSON.stringify({name,avatar,changed:name!==current.name?Date.now():current.changed}));
     form.closest('#modal')?.remove();
     document.querySelectorAll('.top [data-act=profile]').forEach(button=>{
@@ -1047,6 +1065,7 @@ async function saveReaderProfile(form){
 }
 let commentSubmitting=false;
 async function submitComment(row,avatar){
+  await claimReaderUsername(row.name);
   const insert=payload=>sb.from('comments').insert(payload);
   let result=await insert(avatar?{...row,avatar}:row);
   if(avatar&&['PGRST204','42703'].includes(result.error?.code)&&/\bavatar\b/i.test(result.error.message||'')){
