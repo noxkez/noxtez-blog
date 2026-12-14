@@ -11,6 +11,11 @@ const $=s=>document.querySelector(s),KEY='fieldnotes:v1';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>crypto.randomUUID();
 const slugify=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'post';
+function shortPostSlug(title){
+  const words=slugify(title).split('-');
+  const meaningful=words.filter(word=>!['a','an','the','and','or','of','on','to','in','for','with','by','is','are'].includes(word));
+  return (meaningful.length?meaningful:words).slice(0,5).join('-').slice(0,48).replace(/-\w*$/,(tail,offset,slug)=>slug.length===48? '':tail)||'post';
+}
 const D0=d=>Date.now()-d*864e5;
 const fmt=t=>new Date(t).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
 const PAL=[['#4F46E5','#0EA5E9','#1E2A44'],['#0F766E','#6366F1','#14213D'],['#334155','#6366F1','#0F172A'],['#1D4ED8','#7C3AED','#111827'],['#0369A1','#14B8A6','#0B1B2B'],['#4338CA','#334155','#1E1B4B']];
@@ -167,13 +172,26 @@ async function boot(){
     const slug=initialPath.slice(6);
     const result=fetchPost(slug).then(post=>({post}),error=>({error}));
     prefetchedArticle={slug,result};
-  }else if(initialPath==='/'&&!app.hasAttribute('data-pre')){
+  }else if(initialPath==='/'){
+    const firstPaint=$('#noxtez-initial-feed');
+    if(firstPaint){
+      try{
+        const data=JSON.parse(firstPaint.textContent);
+        if(data.settings)S.set=fromSet(data.settings);
+        S.posts=data.posts.map(fromPost);
+        S.cats=data.categories;
+        S.deals=data.deals.map(fromDeal);
+        S.pages=data.pages.map(fromPage);
+        home();
+      }catch(error){console.warn('Could not read initial feed')}
+    }else if(!app.hasAttribute('data-pre')){
     let cached;
     try{cached=JSON.parse(sessionStorage.getItem('noxtez:public-feed')||'null')}catch(e){}
     if(cached&&Date.now()-cached.savedAt<120000&&Array.isArray(cached.posts)&&cached.posts.length){
       const {set,cats,ads,posts,pages,deals}=cached;
       Object.assign(S,{set,cats,ads,posts,pages,deals});
       home();
+    }
     }
   }
 const init=(async()=>{const {data:{session}}=await sb.auth.getSession();if(session&&await isAdmin())ADMIN=true;await(ADMIN?loadAll():loadPublic());SNAP=snapOf()})(),t0=Date.now();
@@ -253,7 +271,7 @@ function md0(t){
 const rt=p=>p.body!==undefined?Math.max(1,Math.ceil(p.body.trim().split(/\s+/).length/200)):(p.mins||1);
 const vis=()=>S.posts.filter(p=>p.status==='published'||(p.status==='scheduled'&&p.date<=Date.now())).sort((a,b)=>b.date-a.date);
 const cmts=id=>S.comments.filter(c=>c.post===id&&c.ok).sort((a,b)=>a.date-b.date);
-let H={q:'',cat:'',tag:'',sort:'new',saved:false},A={tab:'dash',edit:null,d:null,pq:'',pf:'',prev:false};
+let H={q:'',cat:new URLSearchParams(location.search).get('category')||'',tag:'',sort:'new',saved:false},A={tab:'dash',edit:null,d:null,pq:'',pf:'',prev:false};
 const app=$('#app');
 const accent=()=>{};
 const SV=(d,f)=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" ${f?'fill="currentColor"':'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}><path d="${d}"/></svg>`;
@@ -402,6 +420,11 @@ c.innerHTML=`<div class="car" role="region" aria-roledescription="carousel" aria
 CS.i=0;CS.n=L.length;slide(0);play();const el=c.firstChild;let x0=null;el.onmouseenter=()=>clearInterval(CS.t);el.onmouseleave=play;
 el.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;clearInterval(CS.t)},{passive:true});el.addEventListener('touchend',e=>{if(x0!==null){const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>40)slide(CS.i+(dx<0?1:-1));x0=null}play()})}
 function home(){app.innerHTML=head(true)+`<main class="wrap"><h1 class="vh">${esc(S.set.title)}${S.set.tagline?' — '+esc(S.set.tagline):''}</h1><div id="car"></div>${dealStrip()}<div class="bar" id="chips"></div><div id="list"></div>${adHtml('bottom')}</main>`+foot();car();chips();list()}
+function storeCategory(){
+  const url=new URL(location.href);
+  if(H.cat)url.searchParams.set('category',H.cat);else url.searchParams.delete('category');
+  history.replaceState(history.state,'',url);
+}
 function chips(){const c=$('#chips');if(!c)return;c.innerHTML=`<button class="chip ${!H.cat&&!H.saved&&!H.tag?'on':''}" data-act="cat" data-v="">All</button>`+S.cats.map(x=>`<button class="chip ${H.cat===x?'on':''}" data-act="cat" data-v="${esc(x)}">${esc(x)}</button>`).join('')+`<button class="chip ${H.saved?'on':''}" data-act="saved">Saved</button>`+(H.tag?`<button class="chip on" data-act="cat" data-v="">#${esc(H.tag)} ×</button>`:'')+`<select id="sort" aria-label="Sort posts" style="margin-left:auto">${[['new','Newest'],['old','Oldest'],['pop','Most viewed'],['like','Most liked']].map(([k,l])=>`<option value="${k}" ${H.sort===k?'selected':''}>${l}</option>`).join('')}</select>`}
 function feedAdAfter(count,shown,total,wideColumns){
   if(wideColumns)return count%(wideColumns*2)===0&&count<total;
@@ -430,7 +453,7 @@ function routePath(){
 }
 const articleViewRequests=new Set();
 async function countArticleView(post){
-  if(noTrack()||articleViewRequests.has(post.id))return;
+  if(navigator.doNotTrack==='1'||navigator.globalPrivacyControl===true||articleViewRequests.has(post.id))return;
   const seen=()=>{try{return JSON.parse(sessionStorage.getItem('v')||'[]')}catch{return []}};
   if(seen().includes(post.id))return;
   articleViewRequests.add(post.id);
@@ -473,7 +496,7 @@ async function post(slug){
     return;
   }
   app.removeAttribute('data-pre');
-countArticleView(p);
+if(!isPreview)countArticleView(p);
 const liked=lk('fieldnotes:liked').includes(p.id),sv=lk('fieldnotes:saved').includes(p.id);
 seo(p.title+' — '+S.set.title,(p.meta||p.excerpt||'').slice(0,160),p.img);ld({'@context':'https://schema.org','@type':'BlogPosting',headline:p.title,description:(p.meta||p.excerpt||'').slice(0,160),image:p.img?[p.img]:undefined,datePublished:new Date(p.date).toISOString(),author:{'@type':'Person',name:S.set.author},publisher:{'@type':'Organization',name:S.set.title,logo:S.set.logo?{'@type':'ImageObject',url:S.set.logo}:undefined},mainEntityOfPage:location.origin+location.pathname.replace(/\/?$/,'/'),keywords:(p.tags||[]).join(', ')});
 const articleAd=articleAds(p);
@@ -540,7 +563,7 @@ if(selected&&tabs.scrollWidth>tabs.clientWidth){
   if(item.right>area.right)tabs.scrollLeft+=item.right-area.right;
   else if(item.left<area.left)tabs.scrollLeft-=area.left-item.left;
 }
-if(A.tab==='posts')ptable()}
+if(A.tab==='posts'){ptable();refreshAdminViews()}}
 function dash(){setTimeout(loadDash,0);const P=S.posts;return`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Dashboard</h2><div class="row">${[7,30,90].map(n=>`<button class="chip ${(H.dp||30)===n?'on':''}" data-act="dp" data-v="${n}">${n} days</button>`).join('')}</div></div><p class="meta mini">${[[P.length,'posts'],[P.filter(p=>p.status==='published').length,'published'],[P.filter(p=>p.status==='draft').length,'drafts'],[S.comments.length,'comments'],[S.ads.filter(a=>a.on).length,'live ads'],[S.deals.reduce((n,d)=>n+(d.clicks||0),0),'deal clicks']].map(([n,l])=>`<b>${n}</b> ${l}`).join(' · ')}</p><div id="dash"><p class="meta">Loading numbers…</p></div>`}
 function posts(){return`<div class="row" style="justify-content:space-between"><h2>Posts</h2><button class="btn pri" data-act="new">New post</button></div><div class="row"><input id="pq" placeholder="Search posts" value="${esc(A.pq)}" style="flex:1;min-width:160px" aria-label="Search posts"><select id="pf" aria-label="Status"><option value="">All statuses</option><option>published</option><option>draft</option><option>scheduled</option></select></div><div class="panel tw" style="margin-top:14px" id="pt"></div>`}
 function ptable(){$('#pf').value=A.pf;const q=A.pq.toLowerCase(),v=S.posts.filter(p=>(!A.pf||p.status===A.pf)&&(!q||p.title.toLowerCase().includes(q))).sort((a,b)=>b.date-a.date);
@@ -631,7 +654,7 @@ addEventListener('scroll',()=>{const b=$('#prog');if(b){const m=document.documen
 /* EVENTS */
 document.addEventListener('input',e=>{const t=e.target;
 if(t.id==='q'){H.q=t.value;list()}else if(t.id==='pq'){A.pq=t.value;ptable()}
-else if(t.dataset.f&&A.d){A.d[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.f==='title'&&!A.d.id&&!A.d.slugEdited){A.d.slug=slugify(t.value);const s=$('[data-f=slug]');if(s)s.value=A.d.slug}if(t.dataset.f==='slug')A.d.slugEdited=true}
+else if(t.dataset.f&&A.d){A.d[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.f==='title'&&!A.d.id&&!A.d.slugEdited){A.d.slug=shortPostSlug(t.value);const s=$('[data-f=slug]');if(s)s.value=A.d.slug}if(t.dataset.f==='slug')A.d.slugEdited=true}
 else if(t.dataset.s){S.set[t.dataset.s]=t.type==='checkbox'?t.checked:t.value;save()}
 else if(t.dataset.pf||t.dataset.df){const isP=!!t.dataset.pf,k=t.dataset.pf||t.dataset.df,o=(isP?S.pages:S.deals).find(x=>x.id===t.dataset.id);if(o){const old=o.title,previousLink=o.link;o[k]=t.type==='checkbox'?t.checked:t.value;if(k==='title'&&o.title.trim()&&(!o.slug||o.slug===slugify(old)||o.slug.startsWith(isP?'new-page':'new-deal-'))){const candidate=slugify(o.title);if(isP||!S.deals.some(deal=>deal!==o&&deal.slug===candidate))o.slug=candidate;const si=document.querySelector((isP?'[data-pf=slug]':'[data-df=slug]')+'[data-id="'+o.id+'"]');if(si)si.value=o.slug}
 if(!isP&&k==='link'){
@@ -742,7 +765,7 @@ commentcancel(){const form=el.closest('form');const reply=form.closest('.reply-e
 async nav(){
 if(ADMIN&&routePath()==='/admin'&&A.tab==='deals'){try{await queueSave()}catch(e){return toast('Save failed: '+(e.message||e))}}
 if(v==='deals')H.dcat='';
-if(v==='home'){Object.assign(H,{q:'',cat:'',tag:'',saved:false});if(location.pathname===BASE+'/'){home();scrollTo(0,0);return}}go(v==='home'?'/':'/'+v)},
+if(v==='home'){Object.assign(H,{q:'',cat:'',tag:'',saved:false});if(routePath()==='/')storeCategory();if(location.pathname===BASE+'/'){home();scrollTo(0,0);return}}go(v==='home'?'/':'/'+v)},
 secret(){window.sn=(window.sn||0)+1;clearTimeout(window.st);window.st=setTimeout(()=>window.sn=0,2000);if(window.sn>=5){window.sn=0;go('/admin')}},
 cd(){slide(+v);play()},
 adadd(){
@@ -808,7 +831,7 @@ async dlsave(){
 dlrm(){const d=S.deals.find(item=>item.id===id);if(!d)return;beginDealImage(d,'Image removed');d.img='';save();updateDealImage(d,'Image removed')},
 async logout(){await sb.auth.signOut();location.href=BASE+'/'},
 theme(){const next=document.documentElement.dataset.theme==='dark'?'light':'dark';applyTheme(next);try{localStorage.setItem(THEME_KEY,next)}catch(e){}},
-cat(){H.cat=v;H.tag='';H.saved=false;chips();list()},saved(){H.saved=!H.saved;H.cat='';H.tag='';chips();list()},
+cat(){H.cat=v;H.tag='';H.saved=false;storeCategory();chips();list()},saved(){H.saved=!H.saved;H.cat='';H.tag='';storeCategory();chips();list()},
 tag(){H.tag=v;H.cat='';H.saved=false;go('/')},
 like(){const L=lk('fieldnotes:liked'),p=P(),i=L.indexOf(id);if(i<0){L.push(id);p.likes++}else{L.splice(i,1);p.likes--}lk('fieldnotes:liked',L);sb.rpc('add_like',{p_id:id,p_delta:i<0?1:-1}).then(()=>{});el.querySelector('span').textContent=p.likes;el.classList.toggle('pri',i<0)},
 save(){const L=lk('fieldnotes:saved'),i=L.indexOf(id);i<0?L.push(id):L.splice(i,1);lk('fieldnotes:saved',L);el.classList.toggle('pri',i<0);toast(i<0?'Saved for later':'Removed from saved')},
@@ -825,7 +848,9 @@ del(){ask('Delete this post and its comments? This cannot be undone.',()=>{S.pos
 prev(){A.prev=!A.prev;adm()},cvx(){A.d.img='';adm()},
 addlink(){const t=$('#body');if(!t)return;const selection=t.value.slice(t.selectionStart,t.selectionEnd);modal(`<h2>Add link</h2><form class="fm" data-form="editorlink"><label>URL<input name="url" type="url" placeholder="https://…" required></label><label>Link text<input name="label" value="${esc(selection)}"></label><label><input name="preview" type="checkbox" checked> Show a preview card</label><div class="row"><button type="submit" class="btn pri">Insert link</button><button type="button" class="btn" data-act="close">Cancel</button></div></form>`);$('#modal [name=url]')?.focus()},
 mdb(){const t=$('#body'),[a,b]=v.split('|'),s=t.selectionStart,e2=t.selectionEnd,sel=t.value.slice(s,e2);t.setRangeText(a+sel+b,s,e2,'end');A.d.body=t.value;t.focus()},
-async sv(){const d=A.d;if(!d||d.saving)return;const t=(d.title||'').trim();if(!t)return toast('Add a title first');const slug=slugify(d.slug||t);if(S.posts.some(p=>p.slug===slug&&p.id!==d.id))return toast('That URL slug is already used');
+async sv(){const d=A.d;if(!d||d.saving)return;const t=(d.title||'').trim();if(!t)return toast('Add a title first');const baseSlug=slugify(d.slug||shortPostSlug(t));let slug=baseSlug;
+if(!d.id&&!d.slugEdited){for(let suffix=2;S.posts.some(p=>p.slug===slug);suffix++)slug=baseSlug+'-'+suffix}
+if(S.posts.some(p=>p.slug===slug&&p.id!==d.id))return toast('That URL slug is already used');
 let date=new Date(d.date).getTime()||Date.now(),st=v;if(v==='published'&&date>Date.now()+6e4)st='scheduled';
 const o={title:t,slug,excerpt:(d.excerpt||'').trim()||d.body.replace(/\[\[(?:link|deal):[^\]]+\]\]|!\[[^\]]*\]\([^\s)]+\)/g,'').trim().slice(0,140),body:d.body,cat:d.cat,tags:[...new Set(String(d.tags).split(',').map(x=>x.trim()).filter(x=>x&&publicTag(x)).concat(d.breaking?[BREAKING_TAG]:[], d.font&&d.font!=='jakarta'&&Object.hasOwn(ARTICLE_FONTS,d.font)?[FONT_TAG+d.font]:[]))],status:st,date,featured:d.featured,cover:d.cover,img:d.img,meta:d.meta};
 const status=$('[data-post-save-status]');
@@ -1280,8 +1305,19 @@ async function mfaGate(){try{const {data:a}=await sb.auth.mfa.getAuthenticatorAs
 async function loadMfa(){const box=document.getElementById('mfa');if(!box)return;let f;try{f=await dbq(sb.auth.mfa.listFactors())}catch(e){box.innerHTML='<label>Two-step login</label><p class="meta">Not available right now.</p>';return}
 const on=(f.totp||[]).find(x=>x.status==='verified');box.innerHTML=on?`<label>Two-step login</label><p class="meta">On. You enter a code from your authenticator app each time you sign in.</p><div><button class="btn sm bad" data-act="mfaoff" data-id="${on.id}">Turn off</button></div>`:`<label>Two-step login</label><p class="meta">Adds a 6-digit code from an authenticator app (Google Authenticator, Authy and similar) on top of your password. Strongly recommended.</p><div><button class="btn sm pri" data-act="mfaon">Turn on</button></div>`}
 /* ===== admin dashboard ===== */
+async function refreshAdminViews(){
+  const table=$('#pt');
+  if(!table||!S.posts.length)return;
+  try{
+    const rows=await dbq(sb.from('posts').select('id,views').in('id',S.posts.map(post=>post.id)));
+    const views=new Map(rows.map(row=>[row.id,row.views]));
+    for(const post of S.posts){if(views.has(post.id))post.views=views.get(post.id)}
+    if(table.isConnected)ptable();
+  }catch(error){console.warn('Post views could not be refreshed',error?.code)}
+}
 async function loadDash(){const box=document.getElementById('dash');if(!box)return;const days=H.dp||30;let r;
-try{r=await dbq(sb.rpc('analytics_summary',{p_days:days}))}catch(e){box.innerHTML=`<p class="meta">Could not load the numbers. Run the latest database update in Supabase, then refresh. (${esc(e.message||'')})</p>`;return}
+let currentPosts;
+try{[r,currentPosts]=await Promise.all([dbq(sb.rpc('analytics_summary',{p_days:days})),dbq(sb.from('posts').select('id,title,views').or('status.eq.published,and(status.eq.scheduled,published_at.lte.'+new Date().toISOString()+')').order('views',{ascending:false,nullsFirst:false}).limit(20))])}catch(e){box.innerHTML=`<p class="meta">Could not load the numbers. Run the latest database update in Supabase, then refresh. (${esc(e.message||'')})</p>`;return}
 if(!document.getElementById('dash'))return;
 if(!r||!r.cur){box.innerHTML='<p class="meta">No data yet.</p>';return}
 const c=r.cur,p=r.prev,N=v=>Number(v||0),nf=v=>N(v).toLocaleString(),dur=s=>N(s)?Math.floor(N(s)/60)+'m '+String(Math.round(N(s)%60)).padStart(2,'0')+'s':'–';
@@ -1294,7 +1330,7 @@ const tbl=(h,rows,empty)=>rows.length?`<div class="report-scroll" role="region" 
 box.innerHTML=`<div class="mxg">${mc('Unique visitors',nf(c.uv),tr(c.uv,p.uv),`Today ${nf(r.today.uv)} · Month ${nf(r.month.uv)}`)}${mc('Page views',nf(c.pv),tr(c.pv,p.pv),`Today ${nf(r.today.pv)} · Month ${nf(r.month.pv)}`)}${mc('Returning visitors',nf(c.returning),tr(c.returning,p.returning),`${pct(c.returning,c.uv)}% of visitors`)}${mc('Avg reading time',dur(c.avg_read),tr(c.avg_read,p.avg_read))}${mc('Ad slots shown',nf(c.ad_imp),tr(c.ad_imp,p.ad_imp))}${mc('Viewable ad impressions',nf(c.ad_view),tr(c.ad_view,p.ad_view),`${pct(c.ad_view,c.ad_imp)}% viewable`)}${mc('Sponsor clicks',nf(c.ad_click),tr(c.ad_click,p.ad_click),`CTR ${N(c.ad_imp)?(N(c.ad_click)/N(c.ad_imp)*100).toFixed(2):'0.00'}%`)}</div>
 <div class="panel" style="margin:12px 0"><span class="ml">Page views per day (last ${r.days} days)</span><div class="spark">${r.daily.map(d=>`<i style="height:${Math.max(3,N(d.pv)/mxd*100)}%" title="${String(d.d).slice(0,10)}: ${nf(d.pv)} views, ${nf(d.uv)} visitors"></i>`).join('')}</div></div>
 <div class="two"><div class="panel tw"><span class="ml">Visitor countries</span>${tbl(['Country','Visitors'],r.countries.map(x=>[esc(cn(x.c)),nf(x.n)]),'No country data yet.')}</div><div class="panel tw"><span class="ml">Traffic sources</span>${tbl(['Source','Visits'],r.sources.map(x=>[esc(x.s),nf(x.n)]),'No visits yet.')}</div></div>
-<div class="panel tw" style="margin:12px 0"><span class="ml">Top articles</span>${tbl(['Article','Views','Avg read'],r.posts.map(q=>[esc(q.title),nf(q.views),dur(q.avg_read)]),'No article views yet.')}</div>
+<div class="panel tw" style="margin:12px 0"><span class="ml">Top articles</span>${tbl(['Article','Total views'],currentPosts.filter(q=>Number(q.views)>0).map(q=>[esc(q.title),nf(q.views)]),'No article views yet.')}</div>
 <div class="panel tw"><span class="ml">Sponsor and ad performance</span>${tbl(['Ad','Where','Shown','Viewable','Clicks','CTR'],r.ads.map(a=>[esc(a.title||'(untitled)'),esc(a.slot),nf(a.imp),nf(a.vw),nf(a.clk),(N(a.imp)?(N(a.clk)/N(a.imp)*100).toFixed(2):'0.00')+'%']),'No ads yet.')}</div>
 <p class="meta" style="margin-top:12px">Counts come from this site. “Viewable” means at least half the ad was on screen for 1 second. AdSense reports earnings in your AdSense account. Dates use UTC.</p>`}
 
