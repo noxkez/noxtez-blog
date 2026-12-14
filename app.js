@@ -2,6 +2,7 @@ const THEME_KEY='noxtez:theme:v2';
 function applyTheme(theme){
   const root=document.documentElement;
   root.dataset.theme=theme==='dark'?'dark':'light';
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content',root.dataset.theme==='dark'?'dark':'only light');
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content',getComputedStyle(root).getPropertyValue('--bg').trim());
 }
 try{applyTheme(localStorage.getItem(THEME_KEY))}catch(e){}
