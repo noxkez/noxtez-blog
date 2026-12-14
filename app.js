@@ -305,9 +305,17 @@ function canPostAlerts(){return 'Notification' in window&&'serviceWorker' in nav
 function postAlertsEnabled(){
   try{return canPostAlerts()&&Notification.permission==='granted'&&localStorage.getItem(ALERT_KEY)!==null}catch(e){return false}
 }
-function refreshPostAlerts(){document.querySelectorAll('[data-act=postalerts]').forEach(button=>button.textContent=postAlertsEnabled()?'Turn off post alerts':'Get post alerts')}
+const alertsBell='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>';
+const alertsLabel=()=>postAlertsEnabled()?'Turn off post notifications':'Turn on post notifications';
+function refreshPostAlerts(){
+  document.querySelectorAll('[data-act=postalerts]').forEach(button=>{
+    button.setAttribute('aria-label',alertsLabel());
+    button.title=alertsLabel();
+    button.setAttribute('aria-pressed',String(postAlertsEnabled()));
+  });
+}
 async function publishedPostsForAlerts(){
-  const items=await dbq(sb.from('posts').select('id,title,slug,status,published_at').in('status',['published','scheduled']).order('published_at',{ascending:false}).limit(200));
+  const items=await dbq(sb.from('posts').select('id,title,slug,status,published_at,excerpt,cover_url').in('status',['published','scheduled']).order('published_at',{ascending:false}).limit(200));
   return items.filter(item=>item.status==='published'||Date.parse(item.published_at)<=Date.now());
 }
 let checkingAlerts=false;
@@ -324,7 +332,7 @@ async function checkPostAlerts(){
     const fresh=items.filter(item=>!seen.has(item.id));
     for(const post of fresh.slice().reverse()){
       if(!postAlertsEnabled())return;
-      await worker.showNotification(post.title,{body:'New on '+S.set.title,tag:'noxtez-post-'+post.id,icon:S.set.icons?.[192]||BASE+'/icon-192.png',data:{url:BASE+'/post/'+encodeURIComponent(post.slug)+'/'}});
+      await worker.showNotification(post.title,{body:post.excerpt?.trim().slice(0,140)||'New on '+S.set.title,...(/^https:\/\//i.test(post.cover_url||'')?{image:post.cover_url}:{}),tag:'noxtez-post-'+post.id,icon:S.set.icons?.[192]||BASE+'/icon-192.png',data:{url:BASE+'/post/'+encodeURIComponent(post.slug)+'/'}});
       seen.add(post.id);
       localStorage.setItem(ALERT_KEY,JSON.stringify([...seen].slice(-600)));
     }
@@ -360,7 +368,7 @@ async function installApp(){
   modal(`<h2>Install Noxtez</h2><p>${instructions}</p><button type="button" class="btn" data-act="close">Done</button>`);
 }
 function head(s){return`<header class="top${s?' has-search':''}"><div class="wrap reader-head${s?' head-row':''}"><button class="logo" data-act="nav" data-v="home">${S.set.logo?`<img class="site-brand" src="${esc(S.set.logo)}" alt="${esc(S.set.title)}">`:wm(S.set.title)}</button>${s?`<div class="sr"><input id="q" type="search" placeholder="Search posts" aria-label="Search posts" value="${esc(H.q)}"></div>`:''}<nav aria-label="Site navigation"><button type="button" class="reader-home" data-act="nav" data-v="home" aria-label="Home" title="Home"${routePath()==='/'?' aria-current="page"':''}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button><button data-act="nav" data-v="about"${routePath()==='/about'?' aria-current="page"':''}>About</button><button data-act="nav" data-v="deals"${routePath()==='/deals'?' aria-current="page"':''}>Deals</button><button data-act="install" ${canOfferInstall()?'':'hidden'} aria-label="Install app" title="Install app">${IC.dl}</button><button data-act="theme" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button>${profileButton(s)}</nav></div></header>`}
-const foot=()=>`<footer><div class="wrap"><span data-act="secret">©</span> ${new Date().getFullYear()} ${esc(S.set.title)} · Written by ${esc(S.set.author)} · <button type="button" class="logo" style="font-size:inherit;font-weight:400;color:inherit" data-act="nav" data-v="privacy">Privacy</button>${footLinks()}${canPostAlerts()?` · <button type="button" class="footer-alerts" data-act="postalerts">${postAlertsEnabled()?'Turn off post alerts':'Get post alerts'}</button>`:''}</div></footer>`;
+const foot=()=>`<footer><div class="wrap"><span data-act="secret">©</span> ${new Date().getFullYear()} ${esc(S.set.title)} · Written by ${esc(S.set.author)} · <button type="button" class="logo" style="font-size:inherit;font-weight:400;color:inherit" data-act="nav" data-v="privacy">Privacy</button>${footLinks()}${canPostAlerts()?` · <button type="button" class="footer-alerts" data-act="postalerts" aria-label="${alertsLabel()}" title="${alertsLabel()}" aria-pressed="${postAlertsEnabled()}">${alertsBell}</button>`:''}</div></footer>`;
 const BREAKING_TAG='noxtez:breaking';
 const ARTICLE_FONTS={jakarta:'Plus Jakarta Sans',serif:'Newsreader',system:'System sans'};
 const FONT_TAG='noxtez:font:';
